@@ -1,4 +1,4 @@
-// Only brief, one-shot effects. Swimming, surfacing and breathing are silent.
+// One original score, with a continuous seam. All movement and rewards are one-shots.
 const RATE=16000, TAU=2*Math.PI;
 const {sin,exp,min,max,random}=Math;
 let state=(Math.random()*0x7fffffff|0)||1;
@@ -64,15 +64,6 @@ function makeEffects(ac){
       pulse(d,.007,342,.009,.32,-.082,.91);
       wash(d,.038,.068,.006,152,1383,.35);
     }),
-    pickup:texture(ac,.63,.21,d=>{
-      wash(d,0,.456,.063,140,884,.65,.247);
-      bubbles(d,.012,.418,15,.158,252);
-      // A muted draw of the zip and the click of the bag fastening.
-      for(let j=0;j<15;j++)wash(d,.037+j*.011,.016,.003,337,1612,.253);
-      pulse(d,.226,182,.017,.298,-.142,.86);
-      wash(d,.241,.077,.003,426,2275,.31);
-      pulse(d,.281,321,.012,.135,-.06,.64);
-    }),
     warning:texture(ac,.91,.21,d=>{
       for(const at of [.01,.357]){
         wash(d,at,.089,.006,195,1462,.58);
@@ -98,11 +89,64 @@ export function makeAudio(){
   let ac,main,fx,deep=false,on=true,asleep=false,requested=false,prime=true,inRescue=false;
   const audible=()=>on&&!asleep&&!env.document?.hidden;
 
-  function play(buffer,rate=1){
+  let score,track,music=true,level=0,scene='home',paused=false;
+  let stroke=0,nextStroke=.35,lastFin=0,loadGeneration=0;
+  let clips={}
+  try{music=env.localStorage?.getItem('backpack-music')!=='0'}catch{}
+  function mix(time=.28){
+    if(!score||!ac)return
+    const target=!music||scene==='home'?0:paused?.094:scene==='rescue'?.145:scene==='swim'?.245:.205
+    if(target===level)return
+    level=target
+    score.gain.cancelScheduledValues(ac.currentTime)
+    score.gain.setTargetAtTime(level,ac.currentTime,time)
+  }
+  async function loadSounds(context){
+    const id=++loadGeneration
+    const urls={prize:'prize.mp3',fins:'fins.mp3',music:'current.mp3'}
+    if(!context.decodeAudioData)return
+    await Promise.all(Object.entries(urls).map(async([name,url])=>{
+      try{
+        let bytes
+        if(url.startsWith('data:')){
+          const raw=atob(url.slice(url.indexOf(',')+1))
+          const u=new Uint8Array(raw.length)
+          for(let i=0;i<raw.length;i++)u[i]=raw.charCodeAt(i)
+          bytes=u.buffer
+        }else{
+          const r=await fetch(url)
+          if(!r.ok)throw Error('HTTP '+r.status)
+          bytes=await r.arrayBuffer()
+        }
+        const buffer=await new Promise((ok,fail)=>context.decodeAudioData(bytes,ok,fail))
+        if(id!==loadGeneration||ac!==context)return
+        clips[name]=buffer
+        if(name==='music'){
+          track=ac.createBufferSource();track.buffer=buffer;track.loop=true
+          track.connect(score);track.start()
+          mix()
+        }
+      }catch(err){console.warn('Audio '+name,err)}
+    }))
+  }
+  function motion(dt,speed,afloat){
+    if(speed<.15||!audible()||paused||!clips.fins||ac?.state!=='running'){
+      stroke=0;nextStroke=.19;return
+    }
+    stroke+=dt*(.18+.91*speed)
+    if(stroke<nextStroke)return
+    stroke=0;nextStroke=randomBetween(.67,1.27)
+    lastFin=(lastFin+(random()<.5?1:2))%3
+    const vol=(.012+.022*speed)*(afloat?1.18:1)*randomBetween(.82,1.08)
+    play(clips.fins,randomBetween(.80,1.1),vol,.625*lastFin,.625)
+  }
+  function play(buffer,rate=1,vol=1,offset=0,duration){
     if(!audible()||!buffer||!ac||ac.state!=='running')return;
     const source=ac.createBufferSource();
     source.buffer=buffer;source.playbackRate.value=rate;
-    source.connect(main);source.start();
+    if(vol===1)source.connect(main)
+    else{const bus=ac.createGain();bus.gain.value=vol;bus.connect(main);source.connect(bus)}
+    if(duration)source.start(0,offset,duration);else source.start()
   }
 
   // Mobile browsers may require a fresh gesture even after resume() succeeds.
@@ -137,6 +181,8 @@ export function makeAudio(){
       main=ac.createGain();main.gain.value=.82;main.connect(ac.destination);
       wake(true);
       fx??=makeEffects(ac);
+      score=ac.createGain();score.gain.value=0;score.connect(main);
+      clips={};level=0;loadSounds(ac);
     }catch{
       ac?.close?.()?.catch(()=>{});ac=main=null;
     }
@@ -160,7 +206,15 @@ export function makeAudio(){
   env.addEventListener?.('pageshow',()=>rest(!!env.document?.hidden));
   env.addEventListener?.('focus',()=>wake());
   return {
-    init,rest,
+    init,rest,motion,
+    scene(name){scene=name;mix()},
+    pause(flag){paused=flag;mix(.15)},
+    get music(){return music},
+    toggleMusic(){
+      music=!music
+      try{env.localStorage?.setItem('backpack-music',music?'1':'0')}catch{}
+      mix(.16)
+    },
     toggle(){
       on=!on;if(on)init();
       if(ac&&ac.state!=='closed')main.gain.setTargetAtTime(on?.82:0,ac.currentTime,.023);
@@ -171,10 +225,17 @@ export function makeAudio(){
       if(!deep||amount<=.01){inRescue=false;return}
       if(!inRescue&&amount>.42){inRescue=true;play(fx?.heartbeat)}
     },
-    exhale(){/* The bubble animation has no periodic audio. */},
+    exhale(){},
     splash(){play(fx?.splash,randomBetween(.94,1.08))},
     click(){play(fx?.latch,randomBetween(.94,1.06))},
-    get(){play(fx?.pickup,randomBetween(.95,1.12))},
+    get(){
+      play(clips.prize,1,.50)
+      if(!score||!music||!level)return
+      const t=ac.currentTime
+      score.gain.cancelScheduledValues(t)
+      score.gain.setTargetAtTime(level*.49,t,.033)
+      score.gain.setTargetAtTime(level,t+.53,.24)
+    },
     warning(){play(fx?.warning)}
   };
 }

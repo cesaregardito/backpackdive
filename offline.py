@@ -18,6 +18,9 @@ icons=[uri('item'+str(i)+'.png','image/png') for i in range(10)]
 src=(dst/'main.js').read_text().replace("const art=i=>'item'+i+'.png'","const icons="+json.dumps(icons)+"; const art=i=>icons[i]")
 esbuild=Path(sys.argv[1]).absolute() if len(sys.argv)>1 else 'esbuild'
 js=subprocess.run([esbuild,'--bundle','--format=iife','--minify','--target=es2020','--legal-comments=inline','--sourcefile=offline.js'],input=src,cwd=dst,check=True,text=True,capture_output=True).stdout
+for a in ['current.mp3','prize.mp3','fins.mp3']:
+    assert a in js, a
+    js=js.replace(a,uri(a,'audio/mpeg'))
 page=page.replace('<script type="module" src="main.js"></script>','<script>'+js+'</script>')
 for n in ['three-LICENSE.txt','sans-OFL.txt','title-OFL.txt']:
     page+='\n<!--\n'+(dst/n).read_text().replace('--','–')+'\n-->\n'

@@ -313,7 +313,7 @@ function fishProfile(b,species,simple){
     else if(v<-.5)pigment=0x3e9bdb;
    }
    if(species===1 && u<.44 && u>-.24 && v<.97 && sin(52*u+13*v)>0) pigment=0xeeba26;
-   if(species===3 && v>.42) pigment=0xbf3c52;
+   if(species===3) pigment=v>.42?0xc93757:v<-.12?0xffaf55:0xfe6428;
    if(species===4) pigment=v>.48?0x185577:v>.12?0x35a5ba:v>-.06?0xf9cb44:v>-.22?0xbcdddf:0x78bfc9;
    if(species===5) pigment=v>.56?0x1b4e66:v>.04?0x578893:v>-.1?0x425e71:v>-.42?0xe5ebdc:0xbfcfd4;
    if(species===6) pigment=sin(21*v+2*sin(4*u))>.24?(u>.25?0xff9358:0x6ac4a3):v>.52?0x0d6775:0x186087;
@@ -376,7 +376,10 @@ function fishParts(i,simple=false){
  const eyeX=i===1?.491:.493,eyeY=.018+h*.218,eyeZ=flanks(eyeX,eyeY,i);
  for(const dir of [-1,1]){
   if(simple){
-   orb(b,0x112132,eyeX,eyeY,dir*eyeZ,.032,.032,.018,null,6,4);
+   // An inset disc follows each flank. A sphere here would account for
+   // almost a quarter of the triangles of a small silvery fish.
+   stamp(b,new THREE.CircleGeometry(.032,8),0x111f2a,eyeX,eyeY,
+         dir*(eyeZ+.007),[0,dir>0?.23:P-.23,0]);
    continue;
   }
   const r=i===5?.024:.032;
@@ -810,20 +813,23 @@ function shoalBatches(scene){
   for(let i=0;i<path.num&&pool.count<maxFish;i++){
    const u=i*2.399963+phase;
    const f=(i+.5)/path.num-.5,wake=(5.31*f+.37*sin(2.89*u+time*.65))*compact;
-   const pulse=sin(time*2.41+u),beat=(time*9.67+.55*pulse+u*2.36);
+   // A change of direction travels from the leading fish down the shoal.
+   // Short bursts of tail beats alternate with a glide through the bend.
+   const curve=1.27*time+.69*wake+phase,turn=sin(curve),bank=cos(curve);
+   const pulse=sin(time*2.41+u),beat=time*(9.7+.51*cos(u))+.56*pulse+u*2.36;
    const roll=sin(beat),sway=sin(time*.88+u),vertical=cos(.78*time+u*2.32);
    sample(path,k+path.sign*wake/path.R,at);
-   const lateral=(.935*sin(u)+.137*sway)*compact;
+   const lateral=(.82*sin(u)+.132*sway+.274*turn)*compact;
    const scale=size*(1+.183*cos(2.2*u))*fade;
    const x=at.x+sin(at.yaw)*lateral,z=at.z+cos(at.yaw)*lateral;
-   const y=max(floorY(x,z)+.42,at.y+(.5*cos(u+.91)+.179*vertical)*compact);
+   const y=max(floorY(x,z)+.42,at.y+(.49*cos(u+.91)+.157*vertical+.113*bank)*compact);
    pose.position.set(x,y,z);
-   const yaw=at.yaw+.089*sway+.077*roll;
-   pose.rotation.set(.115*vertical,yaw,at.pitch+.103*cos(.76*time+u),'YXZ');
+   const yaw=at.yaw+.067*sway+.057*roll-.15*bank;
+   pose.rotation.set(.091*vertical+.18*turn,yaw,at.pitch+.083*cos(.76*time+u)-.077*turn,'YXZ');
    pose.scale.setScalar(scale);pose.updateMatrix();
    const ix=pool.count++;
    pool.bodies.setMatrixAt(ix,pose.matrix);
-   joint.rotation.y=(.39+.161*pulse)*sin(beat-1.11);
+   joint.rotation.y=(.343+.15*pulse+.088*bank)*sin(beat-1.11);
    joint.updateMatrix();mx.multiplyMatrices(pose.matrix,joint.matrix);
    pool.tails.setMatrixAt(ix,mx);
   }
@@ -860,11 +866,14 @@ export function makeFauna(scene){
  // Sheltered first cove. The turtle crosses broadside just beyond the diary.
  school(3,10,-4.75,11.3,-4.55,7.05,.319,1.33,1.16,0,.68,-1);
  school(4,11,6.42,7.42,-3.14,9.72,.358,1.91,1.67,0,.72,1);
- school(1,5,11.2,18.3,-5.24,5.2,.33,2.52,1.03,0,.65,1);
+ school(1,5,11.2,18.3,-5.24,4.7,.33,2.52,1.03,0,.65,1);
  school(5,17,-2.8,14,-3.3,7,.266,.53,1.47,1.57,.4,-1);
  school(2,7,-18,28,-3.71,8,.377);
  school(6,8,2.6,26.42,-5.78,8.14,.271);
  school(0,5,-27,1,-5,6,.312);
+ school(3,8,4.2,20.1,-6.32,2.38,.254,1.71,.78,-.46,.63,1);
+ school(4,8,-66,58.4,-26.4,4.6,.33,1.68,1.09,.22,.71,-1);
+ school(5,14,-67,58,-20.3,8.3,.334,.68,1.55,1.08,.56,1);
  add(1,-.64,16,-6.09,5.75,.829,1.22,.91,0,.56,1);
  add(2,.4,8,-6.6,8.5,.87,.57,1.31,1.57,.43,1);
  // Additional schools below the arch, along the kelp edge and in the galleries.
@@ -914,8 +923,13 @@ export function makeFauna(scene){
   return arr;
  })];
  const used=new Int16Array(5);
+ const frustum=new THREE.Frustum(),vp=new THREE.Matrix4(),bounds=new THREE.Sphere();
  return (time,camera)=>{
   const eye=camera?.position||camera||start;
+  if(camera?.isCamera){
+   camera.updateMatrixWorld();
+   frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  }
   used.fill(0);
   for(const path of entries){
    if(path.track===false)continue;
@@ -927,7 +941,16 @@ export function makeFauna(scene){
    sample(path,k,at);
    const dist=(eye.x-at.x)**2+(eye.y-at.y)**2+(eye.z-at.z)**2;
    if(dist>view*view)continue;
-   if(!kind){shoals.draw(path,time,k,min(1,(view-sqrt(dist))*.183));continue}
+   if(!kind){
+    // Bodies and tails are instanced by species, so trim whole offscreen
+    // schools before spending time on the per-fish transforms or uploads.
+    if(camera?.isCamera){
+     bounds.center.set(at.x,at.y,at.z);
+     bounds.radius=path.radius<5?4.1:6.14;
+     if(!frustum.intersectsSphere(bounds))continue;
+    }
+    shoals.draw(path,time,k,min(1,(view-sqrt(dist))*.183));continue;
+   }
    const g=pools[kind][used[kind]++];
    if(!g)continue;
    const u=time+phase*3.22,pulse=kind===4?.071*sin(u*3.61-.55):.05*sin(u*1.91);

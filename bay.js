@@ -83,7 +83,7 @@ function* buildBay(canvas,sound){
  let follow=new V(),focus=new V(),frontal=false
  const setLens=f=>{if(camera.fov!==f){camera.fov=f;camera.updateProjectionMatrix()}}
  function wet(on){
-   surface.mesh.visible=false;scene.userData.afloat=false;hose.visible=false;water.visible=on;isWet=on;scene.fog=on?fog:clear;boat.visible=!on||camera.position.distanceTo(boat.position)<34;
+   surface.mesh.visible=false;scene.userData.afloat=false;scene.userData.waterline=0;hose.visible=false;water.visible=on;isWet=on;scene.fog=on?fog:clear;boat.visible=!on||camera.position.distanceTo(boat.position)<34;
    boat.userData.under(on);bag.visible=!on;hemi.intensity=on?2.26:2.48
    sound.depth(on)
  }
@@ -131,7 +131,7 @@ function* buildBay(canvas,sound){
    if(!cut){
     deck(u,true)
     if(u>2.91&&!filmStart){sound.splash();filmStart=true}
-    return u<2.1?'Lia ha otto anni. È in barca con la mamma.':'«Mamma, lo zaino!»'
+    return u<2.1?dive.player+' ha otto anni. È in barca con la mamma.':'«Mamma, lo zaino!»'
    }
    if(u<8.65){
     wet(true);rolling();lia.visible=mom.visible=false
@@ -166,84 +166,103 @@ function* buildBay(canvas,sound){
    camera.position.set(4.14*sin(az),-2.25+.81*diveIn,lia.position.z+4.14*cos(az))
    camera.lookAt(.95*diveIn,lia.position.y-.25*diveIn,lia.position.z-1.45*diveIn)
    setLens(camera.aspect<.82?69:60)
-   return '«Ti tengo d’occhio, Lia. Resta in vista.»'
+   return '«Ti tengo d’occhio, '+dive.player+'. Resta in vista.»'
  }
- function aim(jump,dt){
-  const s=dive,p=s.pos,yaw=s.yaw
-  const px=sin(yaw),pz=-cos(yaw),pitch=s.pitch,zoom=camera.aspect<.82?4.6:4.08,span=zoom*cos(pitch)
+ // Both halves of a split-level frame use one animated rig and one camera.
+ // Maintain the orbit as the lens clears the surface, even on a quick reversal.
+ let hullHidden=false,breach=0,waterline=0,smoothY=-3.65,smoothPitch=0
+ const swimmer=new V(),camTarget=new V(),airTarget=new V(),lookTarget=new V()
+ function aim(jump,dt,q){
+  const s=dive,p=swimmer,yaw=s.yaw
+  const px=sin(yaw),pz=-cos(yaw),high=blend(p.y,-3.15,-.54)
+  const pitch=lerp(s.pitch,clamp(s.pitch,-.3,.16),high)
+  const zoom=camera.aspect<.82?4.6:4.08,span=zoom*cos(pitch)
   const shoulder=clamp(camera.aspect*1.82,.54,1.22),offset=shoulder+clamp(s.turn,-2,2)*.10
-  v.set(p.x-px*span-pz*offset,Math.min(-.18,p.y+1.16-zoom*sin(pitch)),p.z-pz*span+px*offset)
-  pushOut(v,.42)
-  v.y=clamp(v.y,floorY(v.x,v.z)+.49,-.18)
-  w.set(p.x+px*1.55-pz*shoulder*.78,p.y+.65+sin(pitch)*1.55,p.z+pz*1.55+px*shoulder*.78)
-  follow.lerp(v,jump?1:1-Math.exp(-dt*12.6))
-  focus.lerp(w,jump?1:1-Math.exp(-dt*17.5))
+  camTarget.set(p.x-px*span-pz*offset,Math.min(-.46,p.y+1.16-zoom*sin(pitch)),p.z-pz*span+px*offset)
+  pushOut(camTarget,.42)
+  camTarget.y=clamp(camTarget.y,floorY(camTarget.x,camTarget.z)+.49,-.46)
+  lookTarget.set(p.x+px*1.55-pz*shoulder*.78,p.y+.54-.35*high+sin(pitch)*1.55,p.z+pz*1.55+px*shoulder*.78)
+  const side=Math.min(.76,camera.aspect*.64),zs=camera.aspect<.82?3.72:3.37
+  const h=clamp(1.26-s.pitch*.94,1.1,2.38)+.018*sin(t*2.7)
+  airTarget.set(p.x-px*zs-pz*side,h,p.z-pz*zs+px*side)
+  camTarget.lerp(airTarget,q)
+  lookTarget.lerp(v.set(p.x+px*2.72-pz*side*.66,.14+s.pitch*.55,p.z+pz*2.72+px*side*.66),q)
+  follow.lerp(camTarget,jump?1:1-Math.exp(-dt*12.6))
+  focus.lerp(lookTarget,jump?1:1-Math.exp(-dt*15.3))
   camera.position.copy(follow)
-  // Pull the camera forward if a rock separates it from the swimmer.
-  for(let n=.25;n<=1;n+=.125){
+  if(q<.8)for(let n=.25;n<=1;n+=.125){
     tmp.copy(p).lerp(follow,n);v.copy(tmp);pushOut(tmp,.26)
     if(tmp.distanceToSquared(v)>.001||tmp.y<floorY(tmp.x,tmp.z)+.24){
-     const d=clamp(n-.13,.44,1)
-     camera.position.copy(p).lerp(follow,d);camera.position.y=Math.min(-.15,camera.position.y+.38)
-     pushOut(camera.position,.26);camera.position.y=Math.max(camera.position.y,floorY(camera.position.x,camera.position.z)+.28);break
+     camera.position.copy(p).lerp(follow,clamp(n-.13,.44,1));camera.position.y=Math.min(-.15,camera.position.y+.38)
+     pushOut(camera.position,.26);break
     }
   }
-  setLens(camera.aspect<.82?69:60)
+  const lens=lerp(camera.aspect<.82?69:60,camera.aspect<.82?67:56,q)
+  setLens(lens)
   camera.position.y=Math.max(camera.position.y,floorY(camera.position.x,camera.position.z)+.48)
-  camera.lookAt(focus)
- }
- function afloat(dt,jump){
-  const old=scene.userData.afloat
-  wet(false);rolling();surface.mesh.visible=true;scene.userData.afloat=true
-  const p=dive.pos,s=dive.stroke,yaw=dive.yaw,u=sin(yaw),n=cos(yaw)
-  const bob=.033*sin(t*2.7)+.018*cos(t*1.29)
-  const kick=.94-.38*s
-  pose(lia,p.x,-.315+.105*s+bob,p.z,-yaw,kick,.052*sin(t*2.48),s,0)
-  const side=Math.min(.76,camera.aspect*.64),zoom=camera.aspect<.82?3.48:3.13
-  const height=clamp(1.29-dive.pitch*.97,1.14,2.38)
-  v.set(p.x-u*zoom+n*side,height+bob*.48,p.z+n*zoom+u*side)
-  w.set(p.x+u*2.72+n*side*.66,.14+dive.pitch*.55,p.z-n*2.72+u*side*.66)
-  const mix=jump||!old?1:1-Math.exp(-11*dt)
-  follow.lerp(v,mix);focus.lerp(w,mix)
-  camera.position.copy(follow)
-  // Pull the boom in if it would otherwise pass through the boat.
-  for(let i=1;i<=12;i++){
-   tmp.lerpVectors(p,follow,i/12)
-   if(hypot(tmp.x/3.6,(tmp.z-boatZ)/1.77)<1){
-    const f=clamp((i-1)/12,.28,1)
-    camera.position.lerpVectors(p,follow,f);camera.position.y=height*(.73+.27*f);break
+  camera.lookAt(focus);camera.updateMatrixWorld()
+  // Keep the lens on its orbit. Cull the boat only when the hull would cover
+  // the swimmer (including the frames where the lens is inside its stern).
+  hullHidden=false
+  if(camera.position.y>-1.55 && hypot(p.x,p.z-boatZ)<9){
+   for(let i=1;i<=24;i++){
+    tmp.lerpVectors(p,camera.position,i/24)
+    if(hypot(tmp.x/3.49,(tmp.z-boatZ)/1.77)<1){hullHidden=true;break}
    }
   }
-  setLens(camera.aspect<.82?67:56)
-  camera.lookAt(focus)
+  waterline=blend(camera.position.y,-.35,.49)
+ }
+ function airPass(){
+  const p=swimmer
+  water.visible=false;surface.mesh.visible=true;scene.userData.afloat=true
+  scene.fog=clear;boat.userData.under(false)
   const dist=hypot(p.x,p.z-boatZ)
-  boat.visible=dist<109
-  if(dist<66){
+  boat.visible=!hullHidden&&dist<109
+  if(!hullHidden&&dist<66){
     v.set(-.42,1.79,-.16).applyQuaternion(boat.quaternion).add(boat.position)
     pose(mom,v.x,v.y,v.z,Math.atan2(v.x-p.x,v.z-p.z),0,.017*cos(t*2),0,1)
     mom.quaternion.premultiply(boat.quaternion)
+    bag.visible=true
     bag.position.set(1.12,.978,.72).applyQuaternion(boat.quaternion).add(boat.position)
     bag.quaternion.copy(boat.quaternion)
   }else bag.visible=mom.visible=false
-  surface.update(t,p,camera.position)
-  hunt.update(t,camera.position)
+  sun.intensity=2.22;hemi.intensity=2.05;fill.intensity=.49;torch.intensity=0
+  surface.update(t,p,camera.position,dive.stroke)
  }
  function swim(dt,jump=false){
-  if(dive.surface){afloat(dt,jump);return}
-  if(scene.userData.afloat)jump=true
-  wet(true);rolling()
+  const p=dive.pos,s=dive.stroke
+  if(jump&&dt>0){breach=dive.surface?1:0;smoothY=p.y;smoothPitch=0}
+  const up=dive.surface
+  const near=blend(p.y,-1.85,-.44)
+  const target=up?1:.10*near
+  const step=Math.min(.099,dt)*(up?1.06:1.32)
+  breach+=clamp(target-breach,-step,step)
+  const q=blend(breach,0,1)
+  smoothY=lerp(smoothY,p.y,1-Math.exp(-dt*7.9))
+  if(p.y< -3.4&&q===0)smoothY=p.y
+  swimmer.copy(p);swimmer.y=lerp(p.y,smoothY,Math.max(q,blend(p.y,-3.4,-1.85)))
+  // Keep the swimmer at the interface until the camera follows her down.
+  if(!up&&q>0)swimmer.y=lerp(swimmer.y,-.04,blend(q,.01,.43))
+  aim(jump&&dt>0,dt,q)
+  wet(waterline<1);rolling()
+  if(hullHidden)boat.visible=false
+  scene.userData.waterline=waterline
   mom.visible=thief.visible=false
   if(jump){spill.forEach(a=>a.visible=false);hunt.items.forEach(a=>{if(a.fish)a.fish.visible=true})}
   lia.visible=true
-  const p=dive.pos,s=dive.stroke
-  aim(jump,dt);hunt.update(t,camera.position)
-  const pitch=clamp(dive.velocity.y*.17,-.89,.9)
+  hunt.update(t,camera.position)
+  const surfacePose=Math.max(q,near*.48,.84*waterline)
+  const inclination=lerp(clamp(dive.velocity.y*.17,-.89,.9)-.04,.94-.38*s,surfacePose)
+  smoothPitch=lerp(smoothPitch,inclination,jump&&dt>0?1:1-Math.exp(-dt*9))
   frontal=dive.velocity.x*sin(dive.yaw)-dive.velocity.z*cos(dive.yaw)<-1
-  turn.setFromEuler(r.set(pitch-.04,-dive.yaw+(frontal?PI:0),-.27*clamp(dive.turn,-1,1),'YXZ'))
-  lia.quaternion.slerp(turn,jump?1:1-Math.exp(-10*dt))
-  lia.position.copy(p);lia.position.y+=.063*sin(t*2.9)
-  lia.userData.animate(t,s,0)
-  if(t>lastAir&&p.y<-.6){
+  turn.setFromEuler(r.set(smoothPitch,-dive.yaw+(frontal?PI:0),-.27*clamp(dive.turn,-1,1)+surfacePose*.052*sin(t*2.48),'YXZ'))
+  lia.quaternion.slerp(turn,jump&&dt>0?1:1-Math.exp(-10*dt))
+  lia.position.copy(swimmer)
+  const bob=.033*sin(t*2.7)+.018*cos(t*1.29)
+  lia.position.y+=lerp(.063*sin(t*2.9),-.315+.105*s+bob,surfacePose)
+  lia.userData.animate(t,s,0,0,0,0,surfacePose)
+  if(waterline===1)airPass()
+  if(t>lastAir&&p.y<-.6&&waterline===0){
    lastAir=t+1.65+Math.random()*.42
    v.copy(lia.userData.bubbles.getWorldPosition(tmp));v.x+=.34*cos(dive.yaw);v.z+=.34*sin(dive.yaw)
    view.emit(v,3+Math.floor(Math.random()*4))
@@ -263,7 +282,7 @@ function* buildBay(canvas,sound){
    phase='down';lastAir=t;view.emit(carry,8);return a
  }
  function rescue(u,a){
-   if(u>=13.3){duringRescue=false;sound.stress?.(0);deck(0);return '«È finita, Lia. Sei qui con me.»'}
+   if(u>=13.3){duringRescue=false;sound.stress?.(0);deck(0);return '«È finita, '+dive.player+'. Sei qui con me.»'}
    wet(true);rolling()
    const home=u>=10.8,back=blend(u,10.8,13.3)
    const rise=blend(u,5.6,10.8),down=blend(u,1.06,4.52),hold=blend(u,3.54,4.53),reach=blend(u,3.24,4.45)
@@ -318,7 +337,7 @@ function* buildBay(canvas,sound){
    }
    camera.position.y=Math.max(camera.position.y,floorY(camera.position.x,camera.position.z)+.32)
    camera.lookAt(lensTo);setLens(44+11*wide+7*narrow);hunt.update(t,camera.position)
-   return u<2.8?'«Mamma…!»':u<5.7?'«Sono qui, Lia. Prendi il mio respiratore.»':u<10.8?'«Stringimi la mano. Risaliamo insieme.»':'La mamma la riporta alla barca.'
+   return u<2.8?'«Mamma…!»':u<5.7?'«Sono qui, '+dive.player+'. Prendi il mio respiratore.»':u<10.8?'«Stringimi la mano. Risaliamo insieme.»':'La mamma la riporta alla barca.'
  }
  const shallow=new T.Color(0x136684),deep=new T.Color(0x03283f),cave=new T.Color(0x06222e)
  function render(dt){
@@ -341,7 +360,8 @@ function* buildBay(canvas,sound){
     reef.update(t,camera);fauna(t,camera)
     if(b.y> -1.35&&Math.abs(b.x)<3.6&&Math.abs(b.z-boatZ)<2)boat.visible=false
   }
-  view.draw(t,isWet,isWet&&lia.visible&&!duringRescue?hunt.items:[],dt)
+  const blendLine=scene.userData.waterline
+  view.draw(t,isWet,isWet&&lia.visible&&!duringRescue?hunt.items:[],dt,blendLine,airPass)
  }
  return {scene,view,camera,dive,hunt,render,deck,swim,beginRescue,rescue,intro,
    tick(dt){t+=dt},start(){duringRescue=false;sound.stress?.(0);filmStart=false;lastStage='';dive.reset()}}

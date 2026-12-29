@@ -1,3 +1,4 @@
+import {line} from './routes.js'
 import * as T from './three.module.js'
 import {makeCPU} from './cpu.js'
 const V=T.Vector3, sin=Math.sin,cos=Math.cos,PI=Math.PI, clamp=T.MathUtils.clamp
@@ -62,7 +63,7 @@ function tide(scene,mobile){
         vec2 flow=.017*vec2(sin(st.y*13.+uTide*.63),cos(st.x*14.+uTide*.45));
         float a=texture2D(uRipple,st+flow+vec2(.019,.011)*uTide).r;
         float b=texture2D(uRipple,st.yx*1.14-flow-vec2(.022,.007)*uTide).r;
-        float shine=(.23*(a+b)+.58*min(a,b))*(1.-.94*uGrotto)*(1.-smoothstep(5.,40.,-vBay.y));
+        float shine=(.31*(a+b)+.66*min(a,b))*(1.-.94*uGrotto)*(1.-smoothstep(5.,40.,-vBay.y));
         outgoingLight=outgoingLight*vec3(.89,1.,1.04)+shine*(outgoingLight+.055)*vec3(.84,1.,.85);
       }
       #include <opaque_fragment>
@@ -156,10 +157,10 @@ export function makeView(canvas,scene,camera) {
   }else{
    const r=horizon-H*.13,deep=scene.userData.shade||0
    g.fillStyle=grad(r-H*.67,r+H*.78,'#97e7de','#2699ab','#116888','#0b456a','#072c50');g.fillRect(0,0,W,H)
-   let hh=Math.min(H*2,horizon-H*.11)
+   let hh=Math.min(H*2,horizon-H*(.035+.08*clamp(-camera.position.y/5,0,1)))
    if(hh>0){
     g.save()
-    g.globalAlpha=.45-.38*deep;let off=(((t*6+e[8]*W*.55)%W)+W)%W
+    g.globalAlpha=.5-.39*deep;let off=(((t*6+e[8]*W*.55)%W)+W)%W
     for(let x of [off-W,off])g.drawImage(waves,x,hh-H*.75,W,H*.75)
     g.restore()
     g.fillStyle=grad(hh-H*.29,hh+H*.25,'#06648700','#126585','#0a617900')
@@ -190,6 +191,12 @@ export function makeView(canvas,scene,camera) {
   const top=g.createRadialGradient(x,0,0,x,0,.54*H);top.addColorStop(0,'#b4fff432');top.addColorStop(1,'#b4fff400')
   g.fillStyle=top;g.fillRect(0,0,W,H)
   g.globalCompositeOperation='source-over'
+  if(!dim&&cpu){
+   g.save();g.globalCompositeOperation='screen';g.globalAlpha=.045
+   const scale=W*.88,sh=H*.37,dx=(t*4+camera.position.x*24)%scale
+   for(let i=-2;i<3;i++)g.drawImage(waves,dx+i*scale,H*.59,scale,sh)
+   g.restore()
+  }
   g.fillStyle='#dcffff'
   for(const p of part){
     let u=p[0]+sin(t*.21+p[0]),v=p[2]+.32*cos(t*.13+p[0])
@@ -215,15 +222,15 @@ export function makeView(canvas,scene,camera) {
   for(const i of items){
     if(i.found||!i.obj.visible)continue
     vec.copy(i.obj.position);
-    const d=camera.position.distanceTo(vec)
-    if(d>(i.hidden?14:23)||!projected(vec))continue
-    let x=(v2.x+1)*W*.5,y=(1-v2.y)*H*.5,r=Math.min(.14*H,H*.99/d),a=clamp((i.hidden?14:23)-d,0,3)/3;
+    const d=camera.position.distanceTo(vec),range=i.hidden?21:30
+    if(d>range||!projected(vec)||!line(camera.position,vec,.06,.42))continue
+    let x=(v2.x+1)*W*.5,y=(1-v2.y)*H*.5,r=Math.min(.14*H,H*1.12/d),a=clamp((range-d)/5,0,1);
     g.globalAlpha=a
-    const l=g.createRadialGradient(x,y,0,x,y,r);l.addColorStop(0,'#ffffac00');l.addColorStop(.55,'#ffdc8129');l.addColorStop(1,'#ffe66000');
+    const l=g.createRadialGradient(x,y,0,x,y,r);l.addColorStop(0,'#fff7cf16');l.addColorStop(.55,'#ffd67d49');l.addColorStop(1,'#ffe66000');
     g.fillStyle=l;g.fillRect(x-r,y-r,r*2,r*2)
     for(let n=0;n<2;n++){
-     let b=n*2.5+t*.57;g.fillStyle=n%2?'#ffeb57':'#fffde3'
-     glint(g,x+cos(b)*r*.57,y+sin(b)*r*.62,r*(.016+.102*Math.pow(sin(t*3+n*5),4))+1.1)
+     let b=n*2.55+t*.47+i.i;g.fillStyle=n%2?'#ffd66c':'#fffce2'
+     glint(g,x+cos(b)*r*.57,y+sin(b)*r*.62,Math.min(.028*H,r*.048+(.102*r+H*.0047)*Math.pow(sin(t*2.35+n*4+i.i),6)+1.2))
     }
   }
   for(const k of stars){
@@ -244,18 +251,83 @@ export function makeView(canvas,scene,camera) {
   shade.addColorStop(0,'#00246600');shade.addColorStop(1,'#001d5c40');g.fillStyle=shade;g.fillRect(0,0,W,H)
   g.restore()
  }
+ // Render both environments from the same moving lens for a split-level shot.
+ const below=sheet(2),waterFrame=below.getContext('2d')
+ const composite=cpu?canvas.getContext('2d'):fx
+ function paint(){
+    if(cpu)renderer.render(scene,camera,t,background,overlay)
+    else{clock.value=t;background(brush,w,h);renderer.render(scene,camera);fx.clearRect(0,0,w,h);overlay(fx,w,h)}
+ }
+ function meniscus(g,p){
+   const q=-.092+p*1.184,sw=Math.sin(p*PI)
+   const level=x=>h*(q+sw*(.024*sin(x*9.7+t*2.9)+.013*sin(x*16.5-t*4.4)+.007*cos(x*33+t*3.1)+.004*sin(x*72+t*7.9)))
+   const steps=90
+   function edge(offset,close){
+    g.beginPath()
+    for(let i=0;i<=steps;i++){
+     let x=i/steps,y=level(x)+offset;
+     if(!i)g.moveTo(0,y);else g.lineTo(w*x,y)
+    }
+    if(close){g.lineTo(w,h);g.lineTo(0,h);g.closePath()}
+   }
+   g.save()
+   // Refraction lets a little of the swimmer and reef show through the
+   // near surface. Fade this strip as the lens leaves the water.
+   if(p>.4&&p<1){
+    const y0=Math.floor(h*.39),y1=Math.min(h,Math.ceil(h*(q+.06)))
+    const alpha=.53*Math.sin(PI*(p-.4)/.6)
+    for(let y=y0;y<y1;y+=5){
+     const dist=Math.min((y-y0)/(.18*h),1)
+     g.globalAlpha=alpha*dist*dist*(3-2*dist)
+     const shift=1.5*sin(y*.044+t*3.2)
+     g.drawImage(below,0,y,w,5,shift,y,w,5)
+    }
+    g.globalAlpha=1
+   }
+   edge(0,true);g.clip()
+   g.drawImage(below,0,0)
+   // Bend the image in the thin strip at the curved interface.
+   const band=h*.045
+   for(let i=0;i<steps;i++){
+    const x=i/steps,y=level(x+.5/steps),wide=w/steps+1
+    if(y>h||y<0)continue
+    g.drawImage(below,x*w,y+band*(.19+.15*cos(i*.2+t)),wide,band*.68,x*w,y-3,wide,band+3)
+   }
+   g.restore()
+   g.save();g.globalAlpha=.9*sw
+   for(let [dy,sz,c] of [[.011,.025,'#01385177'],[.001,.014,'#098b9ca1'],[-.003,.006,'#a5fff4a8'],[-.005,.002,'#f3ffffdc']]){
+     g.lineWidth=Math.max(1,sz*h);g.strokeStyle=c;edge(dy*h,false);g.stroke()
+   }
+   for(let i=0;i<16;i++){
+    const x=.5+.46*sin(i*33.2+.06*t),y=level(x)+h*.024*(1+sin(i*4.2+t))
+    const rad=h*(.002+.003*(1+sin(i*6.05+1.23*t)))
+    g.globalAlpha=sw*.59;g.drawImage(bubble,w*x-rad,y-rad,rad*2,rad*2)
+   }
+   g.restore()
+ }
  return {cpu,resize,emit(pos,amount=3,power=1){
     for(let i=0;i<amount;i++)plumes.push({t:t+i*.064,v:pos.clone().add(new V(Math.random()*.15-.075,0,Math.random()*.1)),s:(.69+Math.random()*.63)*power,r:.022+Math.random()*.07})
    },spark(at){
     let p=at.clone().project(camera)
     for(let i=0;i<11;i++)stars.push({x:p.z<1?.5+.5*p.x:.5,y:p.z<1?.5-.5*p.y:.5,a:i*2.4,v:.04+Math.random()*.16,t:t+Math.random()*.13,c:['#ffce17','#fffbd4','#ffff89'][i%3],r:.009+.017*Math.random()})
-   },draw(time,inWater,treasures,dt){
+   },draw(time,inWater,treasures,dt,split=0,airPass){
     t=time;under=inWater;items=treasures;camera.updateMatrixWorld()
     if(under!==submerged){submerged=under;plumes.length=0;stars.length=0}
     while(plumes.length&&t-plumes[0].t>4)plumes.shift()
     while(stars.length&&t-stars[0].t>1.3)stars.shift()
-    if(cpu)renderer.render(scene,camera,t,background,overlay)
-    else{clock.value=t;background(brush,w,h);renderer.render(scene,camera);fx.clearRect(0,0,w,h);overlay(fx,w,h)}
+    if(split>0&&split<1){
+      if(below.width!==w||below.height!==h){below.width=w;below.height=h}
+      const level=camera.position.y
+      camera.position.y=Math.max(-.35,level);camera.updateMatrixWorld()
+      paint()
+      if(!cpu)waterFrame.drawImage(sky,0,0)
+      waterFrame.drawImage(canvas,0,0)
+      if(!cpu)waterFrame.drawImage(veil,0,0)
+      camera.position.y=Math.max(.083,level);camera.updateMatrixWorld()
+      airPass();under=false;paint()
+      meniscus(composite,split)
+      camera.position.y=level;camera.updateMatrixWorld()
+    }else paint()
     if(dt>.001)avg+=(dt-avg)*.055
     if(++frames>(cpu||mobile?22:50)){frames=0;let target=avg>.041?Math.max(.63,quality-.13):avg<.021?Math.min(1,quality+.08):quality
      if(target!==quality){quality=target;resize()}}

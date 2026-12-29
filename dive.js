@@ -78,7 +78,7 @@ export function makeDive(hunt){
   state.guide=item;state.steering=!!item;state.goal=move?item:null;state.stuck=0;chart()
  }
  function free(){
-  state.steering=false;state.goal=null;state.stuck=0;state.waypoint=null
+  state.steering=false;state.guide=null;state.goal=null;state.stuck=0;state.waypoint=null
  }
  function step(dt,input){
    const s=state
@@ -142,31 +142,36 @@ export function makeDive(hunt){
    want.clampLength(0,1).multiplyScalar(s.surface&&!descend?(input.fast?4:2.65):(input.fast?8.5:5.35))
    velocity.lerp(want,1-exp(-dt*(guided?7.7:want.lengthSq()>0?5.8:8.8)))
    s.stroke=clamp(velocity.length()/5.15,0,1)
+   // Ease through the last metre, including a deliberate dive from the surface.
+   if(pos.y>-2.25&&velocity.y>0)velocity.y=Math.min(velocity.y,1.38+1.95*(-pos.y))
+   if(pos.y>-2.25&&velocity.y<0)velocity.y=Math.max(velocity.y,-.65-1.65*(-pos.y))
    old.copy(pos)
    pos.addScaledVector(velocity,dt)
-   if(descend){pos.y=-.83;velocity.y=Math.min(velocity.y,-1.7);s.pitch=Math.min(s.pitch,-.2)}
+   if(descend){pos.y=-.51;velocity.y=Math.min(velocity.y,-.92);s.pitch=Math.min(s.pitch,-.2)}
    fit(pos,.49)
    if(s.guide?.poi&&(s.guide.escape?pos.y>=-.48:pos.distanceTo(s.guide.obj.position)<1.55)){
      s.arrived=s.guide.name;track(null);s.pitch=-.13
    }
    if(s.goal&&!s.goal.obj&&pos.distanceTo(old)<dt*.7){s.stuck+=dt;if(s.stuck>.54)free()}
    else s.stuck=0
-   if(pos.y>=-.48){
+   if(pos.y>-2.5){
+     // Route a rising swimmer around the keel over the final two metres.
+     const edge=clamp((pos.y+2.5)/2.02,0,1)
+     const radius=edge*edge*(3-2*edge)
      const x=pos.x/4.15,z=(pos.z-28)/2.24,rad=hypot(x,z)
-     if(rad<1){
+     if(rad<radius){
        if(s.surface&&!target&&fwd>0&&Math.abs(input.turn)<.16){
          // Turn the outgoing stroke into a glide along the hull.
          const sign=(x*want.z/2.24-z*want.x/4.15)<-.025?-1:1
          const angle=atan2(-sign*z*4.15,-sign*x*2.24)
          s.yaw+=angleDiff(angle,s.yaw)*(1-exp(-dt*5.2))
        }
-       if(rad<.01)pos.z=25.74
-       else{pos.x=4.15*x/rad;pos.z=28+2.24*z/rad}
+       if(rad<.001)pos.z=28-2.24*radius
+       else{pos.x=4.15*x*radius/rad;pos.z=28+2.24*z*radius/rad}
      }
-     if(!s.surface){
-       if(hypot(pos.x,pos.z-28)<32&&!input.forward&&!input.turn)s.yaw=atan2(-pos.x,pos.z-28)
-       s.pitch=-.15
-     }
+   }
+   if(pos.y>=-.48){
+     if(!s.surface)s.pitch=-.15
      pos.y=0;velocity.y=0;s.surface=true
    }else s.surface=false
    if(s.started)s.air=clamp(s.air+dt*(s.surface?30:-(.54+Math.min(1,-pos.y/50)*.29+(input.fast&&s.stroke>.7?.22:0))),0,100)

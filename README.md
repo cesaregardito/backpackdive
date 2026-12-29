@@ -1,6 +1,6 @@
 # Backpack Dive
 
-Lia ha perso dieci oggetti dal suo zaino. Esplora la baia, cerca fra le rocce e segui i pesci che hanno portato via alcuni oggetti. Se finisce l’ossigeno, la mamma viene a prendere Lia e la riporta alla barca. Gli oggetti recuperati restano nello zaino.
+Dieci oggetti sono caduti dal tuo zaino. Esplora la baia, cerca fra le rocce e segui i pesci che ne hanno portati via alcuni. Se finisce l’ossigeno, la mamma viene a prenderti e ti riporta alla barca. Gli oggetti recuperati restano nello zaino.
 
 ## Gioca
 
@@ -14,15 +14,15 @@ Scarica [Backpack-Dive.html](./Backpack-Dive.html) e aprilo nel browser per gioc
 | Raggiungi un oggetto | Tocca l’oggetto | Fai clic sull’oggetto |
 | Apri la mappa | Pulsante mappa | M |
 | Leggi gli indizi | Pulsante zaino | Z |
-| Attiva la bussola | Pulsante bussola | B |
-| Risali dalla grotta | Tocca la bombola | Fai clic sulla bombola |
 | Pausa | Pulsante pausa | Esc o P |
 
-Per seguire una rotta, scegli un luogo sulla mappa o un oggetto nello zaino e tocca il rombo. La bombola si ricarica in superficie. Puoi nuotare a pelo d’acqua finché decidi di scendere. I progressi sono salvati nel browser sul dispositivo in uso.
+Per raggiungere un luogo scegli la destinazione sulla mappa e premi «Nuota qui». Per tornare in superficie da una grotta puoi usare «Risali» nella mappa. L’ossigeno si ricarica mentre nuoti a pelo d’acqua. Gli oggetti in vista hanno un riflesso dorato.
+
+In pausa puoi cambiare il nome della protagonista e regolare la musica separatamente dagli effetti. Il nome resta in memoria durante la partita. I progressi e la preferenza per la musica vengono salvati nel browser sul dispositivo in uso.
 
 ## Sviluppo
 
-Il gioco usa JavaScript, Three.js e WebGL 2, con un renderer software per i browser privi di WebGL. I suoni sono generati localmente con Web Audio. Il sito è statico e non richiede un servizio esterno.
+Il gioco usa JavaScript, Three.js e WebGL 2, con un renderer software per i browser privi di WebGL. Web Audio riproduce il brano originale, le pinne e il suono della raccolta, e genera gli altri effetti durante il gioco. Il sito è statico e non richiede un servizio esterno.
 
 Per avviarlo in locale esegui `python3 -m http.server 8000` dalla cartella del progetto e apri [localhost](http://localhost:8000/). Per rigenerare il file autonomo esegui `python3 offline.py` con esbuild 0.25 nel PATH, oppure passa il percorso dell’eseguibile come argomento.
 

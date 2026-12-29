@@ -208,17 +208,20 @@ function mineralMap(stone){
         const pits=max(0,.29-abs(d*.6+e*.4))*max(0,f);
         relief[k]=.8*a+.61*b+.43*c+.27*d+.19*e+.14*f-.24*seam-.86*pits;
       }else{
-        const phase=TAU*(31*z+4*x)+3.7*a+1.2*b+.42*c;
-        const ripple=sin(phase);
-        relief[k]=(ripple+.21*sin(2*phase))*clamp(.65+.44*a+.37*b)+.52*a+.31*b+.2*c;
+        // Interfering wave fronts split into runs of alternating long and
+        // short ripples. Suppress the small crests on the sheltered patches.
+        const phase=TAU*(31*z+4*x)+4.5*a+1.65*b+.38*c;
+        const cross=TAU*(35*z+3*x)+3*a+1.47*b+.22*c;
+        const ripple=sin(phase)+.29*sin(2*phase)+.53*sin(cross);
+        relief[k]=ripple*clamp(.71+.47*a+.32*b)+.63*a+.36*b+.23*c;
       }
     }
   }
   for(let j=0,k=0;j<n;j++)for(let i=0;i<n;i++,k++){
     const h=relief[k],gx=relief[j*n+((i+1)%n)]-h,gz=relief[((j+1)%n)*n+i]-h;
     const grit=rand()-.5;
-    const d=stone?204+31*h+88*gx+112*gz+46*grit+(rand()<.026?-41:0)
-      :235+8*h+21*gz+8*gx+17*grit+(rand()<.017?-57:0);
+    const d=stone?206+42*h+102*gx+128*gz+36*grit+(rand()<.026?-47:0)
+      :234+11*h+31*gz+9*gx+16*grit+(rand()<.014?-53:0);
     const p=k*4;
     pixels[p]=d+(stone?7*h:3);pixels[p+1]=d;pixels[p+2]=d-(stone?14*h:9);pixels[p+3]=255;
   }
@@ -288,8 +291,8 @@ function terrain(scene,materials,draws,ambient,tx,tz){
     const slope=1-2*d,deep=smooth(9,54,-y);
     const pocket=clamp(.25*((l||y)+(r||y)+(b||y)+(a||y))-y);
     const grain=.52+.35*noise(x*.16,z*.16)+.13*noise(x*.42,z*.42);
-    const sandColor=mix(0xf1dfbc,0xc5d7c6,grain);
-    const tint=mix(0x536e69,0xaaa18b,grain);
+    const sandColor=mix(0xffdfaf,0xb9d3c8,grain);
+    const tint=mix(0x485f62,0xb99d73,grain);
     let c=mix(sandColor,tint,smooth(.006,.228,slope)*.95);
     const shade=ambient[k]*(1-.29*pocket)*(1-.24*deep)*(1-.58*caveDarkness(x,y,z));
     const idx=batch.v(x,y,z,c,shade,i/TILE,j/TILE);
@@ -373,6 +376,8 @@ const fanColors=[[0x6a2a27,0xd86039,0xf2bc82],[0x742537,0xc64761,0xe68c8e],
  [0x6f3022,0xce7d38,0xf4be72],[0x642433,0xb6383a,0xef8753],[0x745455,0xc09a8b,0xf4d1ad]];
 const tubeColors=[[0x412d4e,0x805586,0xb895b5],[0x662d24,0xc36432,0xda9c64],
  [0x4c3b35,0xaa8760,0xdec99d],[0x502e36,0xb5493b,0xd0896f]];
+const shelves=[[0x833e28,0xe37535,0xffdb94],[0x6a2a3d,0xda535a,0xffbf9d],
+ [0x624155,0xae6ca2,0xf2ccc7],[0x6c4a26,0xdb973e,0xffe6ad]];
 const weeds=[[0x133b32,0x44784a,0x94a553],[0x193e39,0x39755e,0x7ab080],
  [0x353622,0x79703c,0xbb9a56],[0x21403d,0x4f7754,0xa0ad6b]];
 class Habitat {
@@ -403,21 +408,27 @@ class Habitat {
     const radial=[],offset=[];
     for(let i=0;i<n;i++){radial[i]=this.rng(.85,1.13);offset[i]=this.rng(-.12,.12)}
     const shade=clamp(.24+.27*noise(.19*x,.19*z)+.27*this.rand());
-    const crest=mix(tone,0x6c844d,shade*smooth(-34,-8,base+h));
+    const sun=smooth(-34,-8,base+h),crest=mix(tone,0x749440,shade*sun);
     let last=-1;
     for(const [v,r] of shape){
       const start=m.pos.length/3,twist=this.rng(-.064,.064);
-      let c=mix(0x394b51,crest,clamp(.34+v*.75));
+      const c=mix(0x283c48,crest,clamp(.27+v*.79));
       for(let i=0;i<=n;i++){
         const j=i%n;
         if(i===n){
           const k=3*start;
-          m.v(m.pos[k],m.pos[k+1],m.pos[k+2],c,.83,1,clamp(.3+v*.68));continue;
+          m.v(m.pos[k],m.pos[k+1],m.pos[k+2],m.col.slice(k,k+3),1,1,clamp(.3+v*.68));continue;
         }
         const t=a+TAU*j/n+offset[j]+twist,u=cos(t),b=sin(t),q=r*radial[j]*this.rng(.92,1.07);
         const yy=base+h*(v+slope*u*r+this.rng(-.062,.062));
         const xx=x+w*(q*u+v*lean),zz=z+l*(q*b-v*lean*.63);
-        m.v(xx,v<-.7?min(floorY(xx,zz)-.15,yy):min(-.33,yy),zz,c,this.rng(.77,1.16)*(r===cut?.67:1),i/n,clamp(.3+.68*v));
+        // Patches of pink coralline algae on the shaded sides, and olive
+        // encrustation where the upper ledges receive direct sunlight.
+        const stain=noise(xx*.63-yy*.42,zz*.63+yy*.3);
+        const pigment=mix(c,stain<0?0xab535b:0x779148,
+          smooth(.21,.81,abs(stain))*(.21+.53*sun)*clamp(v+.4));
+        const light=this.rng(.77,1.16)*(r===cut?.49:1);
+        m.v(xx,v<-.7?min(floorY(xx,zz)-.15,yy):min(-.33,yy),zz,pigment,light,i/n,clamp(.3+.68*v));
       }
       if(last>=0)m.join(last,start,n,true);
       last=start;
@@ -476,7 +487,8 @@ class Habitat {
         for(let j=0;j<n;j++){
           const t=j*TAU/n,dx=cos(t),dz=sin(t),k=w*r*this.rng(.89,1.09);
           const vx=xx+v*sx+k*dx,vz=zz+v*sz+k*dz,vy=y+v*h-(sx*dx+sz*dz)*w*.12+r*.12*sin(3*t);
-          m.v(vx,rooted&&v<0?min(vy,floorY(vx,vz)-.055):vy,vz,colors[clr],b*this.rng(.77,1.13));
+          const rib=1+.22*cos(t*5+i+v);
+          m.v(vx,rooted&&v<0?min(vy,floorY(vx,vz)-.055):vy,vz,colors[clr],b*rib*this.rng(.77,1.13));
         }
         if(prev>=0)m.join(prev,s,n);
         prev=s;
@@ -512,27 +524,95 @@ class Habitat {
     }
     this.stain(x,z,H*.52+.32,H*.52+.32,.42);
   }
+  // Corkscrew kelp stipe and undulating blades. Each blade inherits its
+  // attachment point's phase before lagging behind the current at its tip.
+  canopy(x,z,H,phi){
+    const y=floorY(x,z),m=this.grass,n=14;
+    const c=cos(phi),s=sin(phi),stem=0x5e5723;
+    const leaf=sin(phi*3)>0?0x96bf42:0xc2a14c;
+    const root=0x245635,phase=.17*x+.15*z;
+    const pair=(xx,yy,zz,ux,uz,color,wave,bend,scale)=>{
+      const p=m.v(xx-ux,yy,zz-uz,color,.64*scale);
+      m.v(xx+ux,yy,zz+uz,color,scale);
+      m.bend.push(p*3,xx-ux,xx+ux,wave,bend);
+      return p;
+    };
+    let last=-1;
+    for(let i=0;i<=n;i++){
+      const v=i/n,d=H*v,A=H*v*.067,b=phase-v*2.7;
+      const xx=x+d*(.129*c+.054*sin(v*8+phi)+.097*v),zz=z+d*(.124*s+.042*cos(v*9-phi));
+      const yy=y-.2+d,w=.049-.025*v;
+      const p=pair(xx,yy,zz,w,w*.36,stem,A,b,1+v);
+      if(i)m.quad(last,last+1,p+1,p);
+      last=p;
+      if(i<2)continue;
+      for(let j=0;j<2;j++){
+        const a=i*2.4+phi+j*2.96,ax=cos(a),az=sin(a);
+        const len=(.93+.42*sin(i*9.3+phi+2*j))*(.81+.57*v);
+        const color=mix(root,leaf,.13+.65*v+.16*sin(a));
+        let base=p;
+        for(let l=1;l<=5;l++){
+          const f=l/5,k=len*f,theta=a+.79*sin(3*f-phi+i);
+          const width=(l===5?.008:.139*sqrt(sin(f*PI)))*(1+.21*cos(i-l*3));
+          const u=xx+k*(ax*(1-.33*f)+.24*f),r=zz+k*(az*(1-.33*f)+.129*sin(f*4+i));
+          const h=yy+k*(.42+.51*f+.19*cos(a+4*f))+.028*sin(i*l);
+          const q=pair(u,h,r,width*sin(theta),-width*cos(theta),color,A+.174*f,b-.68*f,.8+.68*f);
+          m.quad(base,base+1,q+1,q);
+          base=q;
+        }
+      }
+    }
+    this.stain(x,z,1.7,1.7,.58);
+  }
+  // Stacked, scalloped plates with shaded cups and a pale living rim.
   plates(x,y,z,r){
-    const m=this.flora,n=13;
-    let color=this.choice([0xb48659,0x987651,0xb66541,0x8f754f,0x8f785e]);
+    const m=this.flora,n=13,[dark,color,edge]=this.choice(shelves);
     for(let j=0;j<4;j++){
-      const a=j*2.39,w=r*this.rng(.42,.93),xx=x+r*.37*cos(a),zz=z+r*.37*sin(a),yy=y+r*j*.149;
-      const base=m.v(xx,yy-w*.45,zz,color,.43);
+      const a=j*2.39,w=r*this.rng(.49,1.04),xx=x+r*.34*cos(a),zz=z+r*.34*sin(a),yy=y+r*j*.172;
+      const base=m.v(xx,yy-w*.61,zz,dark,.52);
       let prev=-1;
-      const edge=Array.from({length:n},()=>this.rng(.72,1.12));
-      for (const [k,v,clr] of [[.82,-.1,color],[1,0,0xddc8a4],[.924,.047,color]]){
+      const rim=Array.from({length:n},()=>this.rng(.82,1.1));
+      for(const [k,v,clr] of [[.84,-.121,dark],[1,0,edge],[.904,.013,color]]){
         const q=m.pos.length/3;
         for(let i=0;i<n;i++){
           const t=i*TAU/n;
-          const dist=k*w*edge[i],dy=.13*sin(t-a)+.054*sin(t*4);
-          m.v(xx+dist*cos(t),yy+w*(v+dy),zz+dist*sin(t),clr,k<.9?.48:this.rng(.75,1.06));
+          const dist=k*w*rim[i],dy=.19*cos(t-a)+.102*sin(t*5+a)+.041*sin(t*3);
+          m.v(xx+dist*cos(t),yy+w*(v+dy),zz+dist*sin(t),clr,k<.9?.64:this.rng(.73,1.17));
         }
         if(prev>=0)m.join(prev,q,n);else for(let i=0;i<n;i++)m.tri(base,q+i,q+(i+1)%n);
         prev=q;
       }
-      const top=m.v(xx,yy-w*.038,zz,color,.76);
+      const top=m.v(xx,yy-w*.27,zz,dark,.62);
       for(let i=0;i<n;i++)m.tri(prev+i,top,prev+(i+1)%n);
     }
+  }
+  // Dense little stands of staghorn coral with irregular white growth tips.
+  antlers(x,y,z,H,palette){
+    const m=this.flora,phase=x+z;
+    function fork(xx,yy,zz,dx,dy,dz,r){
+      let last=-1;
+      for(let l=0;l<=2;l++){
+        const f=l===1?.83:l*.5,w=r*(l===2?.33:1-.23*l),q=m.pos.length/3;
+        for(let j=0;j<3;j++){
+          const a=j*TAU/3+phase;
+          m.v(xx+f*dx+w*cos(a),yy+dy*f,zz+f*dz+w*sin(a),palette[l]);
+        }
+        if(l)m.join(last,q,3);
+        last=q;
+      }
+      m.tri(last,last+2,last+1);
+    }
+    for(let i=0;i<9;i++){
+      const a=phase+i*2.4,r=H*sqrt(i/9),dx=r*cos(a),dz=r*sin(a);
+      const h=H*(1.07-.047*i+.18*sin(a*8));
+      const xx=x+dx*.33,yy=y-.16*H,zz=z+dz*.33;
+      fork(xx,yy,zz,dx*.68,h,dz*.68,H*.076);
+      for(let j=0;j<2;j++){
+        const b=a+j*2.71+1.15,f=.36+.23*j;
+        fork(xx+dx*.68*f,yy+h*f,zz+dz*.68*f,.37*H*cos(b),h*(.53-.13*j),.37*H*sin(b),H*.055);
+      }
+    }
+    this.stain(x,z,H*1.3,H*1.3,.47);
   }
   star(x,z,r){
     const m=this.details,a=this.rng(0,TAU),c=this.choice([0xb65438,0xd0773b,0xb54b42]);
@@ -648,13 +728,21 @@ function garden(h,i){
       h.sponge(xx,yy,zz,h.rng(.92,1.74),tubeColors[j%5?0:1],6);
       if(j%2)h.kelp(xx,yy,zz+.48,h.rng(.51,1.26),10,weeds[0]);
     }else if(i===3){
-      h.kelp(xx,yy,zz,h.rng(1.92,4.14),16,weeds[j%3?0:2]);
+      h.kelp(xx,yy,zz,h.rng(1.6,3.54),9,weeds[j%3?0:2]);
     }else if(i===4){
       if(j%2)h.fan(xx,yy,zz,h.rng(1.05,1.93),fanColors[4],t+1.6,true);
       h.scallop(xx-.44,zz,.37);
     }
   }
   h.gravel(x,z,4,43);
+  if(i===3){
+    for(let j=0;j<16;j++){
+      const a=j*2.4,r=4.2+4.4*h.rand(),u=x+r*cos(a),v=z+r*sin(a);
+      // The centre stays open for the swimmer and the bear.
+      h.canopy(u,v,h.rng(6.6,12.4),a);
+      if(j%2)h.canopy(u+.46,v-.35,h.rng(4.6,8.7),a+.54);
+    }
+  }
 }
 function channel(h,side){
   const key=side<0?
@@ -665,9 +753,11 @@ function channel(h,side){
      [7.6,13.4,2.63,2.9,2.39],[11.3,6.4,4.5,5.24,2.46],[16.4,-1.3,5.9,7.44,4.65],
      [9.44,-5.7,3.54,4.82,6.6],[13,-10,5.2,6.2,8.16],[7.82,-12.16,2.5,3.7,5.92]];
   let k=0;
+  const crests=[];
   for(const [x,z,w,l,rise] of key){
     const y=h.rock(x,z,w,l,rise);
     const anchor=x-side*w*.31;
+    if(k<6)crests.push([anchor,y,z,w,l]);
     if(k%3===1)h.fan(anchor,y-.37,z,1.9,fanColors[side<0?0:1],side*.49,true);
     else if(k%3===2)h.sponge(anchor,y-.26,z,1.31,tubeColors[2],5);
     else h.kelp(anchor,y-.35,z,2.17,13,weeds[1]);
@@ -698,6 +788,27 @@ function channel(h,side){
   }else{
     h.star(1.68,16.13,.37);h.scallop(2.3,14.66,.35);
   }
+  // Only decorative growth after the last solid outcrop. Keep the sandy
+  // central lane clear and frame the route with taller colonies at the sides.
+  for(const [i,[x,y,z,w,l]] of crests.entries()){
+    const s=i%2?1:-1,u=x+side*w*.17,v=z+s*l*.27;
+    h.antlers(u,y-.26,v,min(1.69,w*.44,-y-.18),fanColors[(i+(side>0?1:3))%5]);
+    h.plates(x-side*.16,y-.36,z-s*l*.19,min(1.21,.34*w));
+    h.kelp(x+side*.9,y-.42,z-s*l*.16,1.53,7,weeds[i%3]);
+    if(i===0||i===2)h.fan(x+side*.55,y-.21,z-.47,2.7,fanColors[side<0?3:1],.17*side);
+  }
+  const banks=side<0?[[4.8,22.58,1.33],[3.52,20.72,.87],[3.6,15.2,.89],[4.4,11.8,1.26],[3.8,6.6,.7]]:
+    [[5.47,23.1,1.15],[4.47,19.43,1.13],[4.8,18.62,.65],[4.32,11.86,.97],[4.5,8,1.04]];
+  for(const [i,[u,z,r]] of banks.entries()){
+    const x=u*side,top=h.rock(x,z,r,.87*r,.51*r,false);
+    if(i%2===0)h.plates(x,top-.08,z,r*1.04);
+    else h.antlers(x,top-.08,z,1.16*r,fanColors[side<0?0:1]);
+    h.kelp(x-side*r*.41,floorY(x,z),z+r,.85*r,9,weeds[i%2]);
+    h.gravel(x-side*.81,z,1.35*r,12);
+  }
+  const u=side*3.88,v=side<0?4.6:2.1;
+  h.fan(u,floorY(u,v),v,2.48,fanColors[side<0?1:0],side*.72,true);
+  h.kelp(u,floorY(u,v),v,1.8,12,weeds[1]);
 }
 function rim(h,c,side){
   for(let j=0;j<=10;j++){

@@ -80,7 +80,7 @@ function strand(g,c,points,width,depth,steps=12,sides=6){
 }
 export function makeSwimmer(adult=false){
   const root=new THREE.Group();
-  root.name=adult?'Mamma':'Lia';
+  root.name=adult?'Mamma':'Nuotatrice';
   if(adult)root.scale.setScalar(1.27);
   const skin=adult?0xf6b489:0xf9b184, shadow=adult?0xd88c62:0xd67859,
     hair=adult?0xd3a04d:0x141724, ink=0x151624,
@@ -253,6 +253,10 @@ export function makeSwimmer(adult=false){
       [s*.29,.034,.192],[s*.198,.037,.309],[0,.041,.378]];
     line(mask,dark,strap,.025,23,7);
     line(mask,trim,strap.map(([x,y,z])=>[x*1.04,y+.012,z*1.035]),.015,21,6);
+    // The rear strap splits so that it sits above and below the hair tie.
+    line(mask,deep,[[s*.303,.039,.159],[s*.263,.079,.253],[s*.159,.112,.341],
+      [0,.121,.378]],.017,13);
+    line(mask,bright,[[s*.265,.081,.26],[s*.159,.117,.349],[0,.126,.385]],.005,10,5);
     block(mask,navy,s*.309,.017,-.119,.042,.089,.092);
     block(mask,grey,s*.327,.017,-.119,.018,.068,.067);
     block(mask,trim,s*.337,.017,-.119,.012,.045,.045);
@@ -260,8 +264,10 @@ export function makeSwimmer(adult=false){
   line(mask,trim,[[-.264,-.116,-.192],[-.329,-.089,-.171],[-.354,.093,-.064],
     [-.344,.307,.017],[-.34,.476,.061]],.024,22,10);
   egg(mask,navy,-.349,.05,-.094,.035,.023,.032);
+  egg(mask,silver,-.349,.086,-.073,.028,.012,.03);
   egg(mask,bright,-.341,.446,.054,.03,.021,.028);
   egg(mask,deep,-.34,.483,.06,.03,.031,.031);
+  egg(mask,0xffac4d,-.34,.491,.062,.032,.011,.033);
   egg(mask,ink,-.34,.505,.068,.021,.011,.021);
 
   const regulator=joint(body);
@@ -335,6 +341,20 @@ export function makeSwimmer(adult=false){
   egg(tank,silver,0,.253,.002,.037,.018,.036);
   egg(tank,grey,.045,.225,0,.039,.014,.017);
   egg(tank,dark,-.042,.239,0,.037,.017,.018);
+  // Knurled handwheel, hose ferrules and neck ring.
+  form(tank,silver,[[.207,.044],[.2,.047],[.196,.047]],18);
+  form(tank,dark,[[.219,.043],[.214,.045],[.211,.045]],18);
+  add(tank,navy,new THREE.TorusGeometry(.025,.007,6,16).rotateY(pi/2).translate(-.077,.238,0));
+  for(let i=0;i<6;i++){
+    const a=pi*i/3;
+    egg(tank,navy,-.074,.238+.021*sin(a),.024*cos(a),.016,.01,.011,0,0,0,8);
+  }
+  for(const s of sides){
+    block(tank,silver,s*.055,.224,.002,.013,.024,.03);
+    line(body,0x243546,[[s*.075,.361,.165],[s*.097,.329,.12],[s*.122,.253,.099],
+      [s*.144,.144,.101]],.016,10,7);
+    line(body,silver,[[s*.083,.351,.149],[s*.096,.331,.13],[s*.105,.301,.116]],.004,6,5);
+  }
   for(let j=0;j<20;j++){
     const a=3.14*sin(j*27),r=.101;
     egg(tank,j%3?0xffd883:0x996c49,r*sin(a),-.125+((j*71)%57)*.0046,r*cos(a),.002,
@@ -442,8 +462,8 @@ export function makeSwimmer(adult=false){
   // Single plait tied above the tank, or a short swept-back ponytail.
   const braid=[],anchor=new V(-.136,.055,.34),rootBand=joint(body),N=adult?1:10;
   egg(rootBand,hair,0,.002,0,.06,.053,.055);
-  egg(rootBand,adult?navy:trim,0,-.024,0,.057,.024,.056);
-  egg(rootBand,bright,0,-.021,0,.058,.006,.057);
+  egg(rootBand,adult?navy:trim,0,-.024,0,.064,.026,.064);
+  egg(rootBand,bright,0,-.021,0,.065,.007,.065);
   if(adult){
     // A continuous low ponytail, combed into a side-swept fan at the tips.
     const tail=joint(body);braid.push(tail);
@@ -461,14 +481,15 @@ export function makeSwimmer(adult=false){
     }
   }else{
     for(let j=0;j<N;j++){
-      const knot=joint(body),k=.82-.028*j;
+      const knot=joint(body),k=.853-.029*j;
       knot.scale.setScalar(k);braid.push(knot);
       egg(knot,ink,0,-.043,0,.06,.069,.054);
       for(const s of sides){
         const y=s===-1?-.033:-.062,r=-s*.76;
         egg(knot,hair,s*.022,y,.006,.046,.078,.051,r,0,0,12);
-        egg(knot,lock,s*.031,y+.011,.047,.021,.051,.016,r);
-        egg(knot,silk,s*.038,y+.024,.06,.007,.024,.007,r,0,0,8);
+        egg(knot,lock,s*.031,y+.011,.047,.024,.054,.017,r);
+        strand(knot,silk,[[s*.059,y+.033,.036],[s*.044,y+.026,.059],
+          [s*.022,y,.062],[-s*.003,y-.019,.051]],.005,.006,6,5);
       }
     }
     const tip=braid.at(-1);
@@ -477,6 +498,8 @@ export function makeSwimmer(adult=false){
     egg(tip,trim,0,-.133,0,.066,.029,.064);
     egg(tip,bright,0,-.143,0,.068,.011,.068);
     egg(tip,yellow,0,-.133,.06,.019,.019,.016);
+    strand(tip,trim,[[-.033,-.131,.014],[-.079,-.149,.014],[-.112,-.191,0],
+      [-.133,-.218,-.004]],.018,.012,8);
   }
   freeze(root);
   // Two-bone reach for the outstretched hand and regulator signal. The target
@@ -497,11 +520,47 @@ export function makeSwimmer(adult=false){
     arm.quaternion.slerp(qArm,weight);
     fore.quaternion.slerp(qFore.premultiply(qArm.invert()),weight);
   }
+  // Surface strokes are posed relative to the waterline. The shoulders roll
+  // under the head while the hands scull across the surface on bent elbows.
+  const across=new V(),up=new V(),along=new V(),palmBasis=new THREE.Matrix4();
+  const levelToBody=new THREE.Quaternion(),levelX=new V(1,0,0),waterUp=new V();
+  function paddle(s,arm,fore,hand,fingers,tips,angle,travel,height,amount){
+    const sweep=sin(angle),recovery=cos(angle);
+    const x=m(.461+.108*sweep,.384+.116*recovery,travel);
+    const z=m(-.512-.068*recovery,-.596-.172*sweep,travel);
+    const y=m(-.022+.051*recovery,-.044+.086*recovery,travel);
+    target.set(s*x,y-height,z).applyQuaternion(levelToBody);
+    aim.copy(target).sub(arm.position);
+    const length=THREE.MathUtils.clamp(aim.length(),.14,.587);
+    aim.normalize();
+    const d=(.291*.291+length*length-.309*.309)/(2*length);
+    pole.set(s*.78,-.29+(.325+.251*travel)*recovery,.621).applyQuaternion(levelToBody);
+    pole.addScaledVector(aim,-aim.dot(pole)).normalize();
+    elbow.copy(aim).multiplyScalar(d).addScaledVector(pole,Math.sqrt(Math.max(0,.291*.291-d*d)));
+    qArm.setFromUnitVectors(down,dir.copy(elbow).normalize());
+    // Keep the wrist in line with the forearm. The palm rolls into the
+    // water on the pull and flattens on recovery.
+    along.copy(elbow).addScaledVector(aim,-length).normalize();
+    up.set(s*.17*recovery,1,.22*sweep).applyQuaternion(levelToBody);
+    across.crossVectors(along,up).normalize();up.crossVectors(across,along);
+    qFore.setFromRotationMatrix(palmBasis.makeBasis(across,along,up));
+    arm.quaternion.slerp(qArm,amount);
+    fore.quaternion.slerp(qFore.premultiply(qArm.invert()),amount);
+    hand.rotation.set(m(hand.rotation.x,.104-.138*sweep,amount),
+      m(hand.rotation.y,s*(.225*recovery-.162*sweep),amount),
+      m(hand.rotation.z,s*(.092+.127*recovery),amount));
+    fingers.rotation.x=m(fingers.rotation.x,.121-.104*recovery,amount);
+    tips.rotation.x=m(tips.rotation.x,.147-.094*recovery,amount);
+  }
   let lastTime=null,stroke=0,kick=0;
-  root.userData.animate=function(t,speed=0,stand=0,reach=0,fear=0,lean=0){
+  root.userData.animate=function(t,speed=0,stand=0,reach=0,fear=0,lean=0,afloat=0){
     const swim=1-stand,dt=lastTime===null?0:Math.min(.1,Math.max(0,t-lastTime));lastTime=t;
     const panic=adult?0:swim*fear,alert=lean*stand,grip=swim*reach;
-    stroke+=dt*(1.9+2.32*speed+3*panic);kick+=dt*(3.28+4.4*speed+5.52*panic);
+    const floating=THREE.MathUtils.clamp(afloat,0,1)*swim*(1-grip)*(1-panic);
+    const travel=step(speed,.01,.56),pitchAtSurface=.94-.38*speed;
+    const height=THREE.MathUtils.clamp(root.position.y,-.367+.105*speed,-.263+.105*speed);
+    stroke+=dt*m(1.9+2.32*speed+3*panic,2.38+1.83*travel,floating);
+    kick+=dt*m(3.28+4.4*speed+5.52*panic,3.01+3.26*travel,floating);
     const pulse=sin(t*2.7),gaze=sin(t*1.35+(adult?1.8:0)),shake=sin(16*t)*panic;
     frame.rotation.set(swim*(-1.512+.023*pulse)+panic*(.478+.104*sin(t*8.13)),
       swim*(.036+.064*speed)*sin(kick*.5)+.095*panic*sin(9*t),swim*.024*gaze+.061*shake,'XYZ');
@@ -511,6 +570,17 @@ export function makeSwimmer(adult=false){
     head.position.set(0,(adult?.582:.579)+swim*.019+.003*pulse,-.023+.063*swim);
     head.rotation.set(1.151*swim+.038*pulse+.15*panic+.047*shake-.22*alert-.034*stand,
       .088*gaze+.18*stand*gaze+.21*alert-.2*panic,.056*sin(t*1.67)+.087*panic*sin(t*10));
+    if(floating>0){
+      body.rotation.y=m(body.rotation.y,(.034+.079*travel)*cos(stroke),floating);
+      body.rotation.z=m(body.rotation.z,-(.027+.079*travel)*sin(stroke),floating);
+      const pitch=1.512-pitchAtSurface;
+      head.rotation.x=m(head.rotation.x,pitch-.025+.021*sin(t*1.73)-.014*pulse,floating);
+      head.rotation.y=m(head.rotation.y,(.172-.083*travel)*sin(t*.93)-.61*body.rotation.y,floating);
+      head.rotation.z=m(head.rotation.z,.027*gaze-.68*body.rotation.z,floating);
+      head.position.z+=.011*floating;
+      levelToBody.setFromAxisAngle(levelX,pitchAtSurface).multiply(frame.quaternion).multiply(body.quaternion).invert();
+      waterUp.set(0,1,0).applyQuaternion(levelToBody);
+    }
     const blink=((t+(adult?.62:1.04))%3.73)-.09;
     const lid=1-.98*Math.pow(Math.max(0,1-Math.abs(blink)/.101),1.2);
     for(const eye of eyes)eye.scale.y=lid*(1+.47*panic+.24*alert);
@@ -562,13 +632,35 @@ export function makeSwimmer(adult=false){
       const bend=.42+.42*cos(phase-.71);
       calf.rotation.x=-flex-.028-swim*(.081+(.122+.438*speed+.19*panic)*bend);
       foot.rotation.set(stand*(pi/2+.028)+swim*(.186+.224*sin(phase-1.09)),s*stand*-.18,s*swim*.041);
+      if(floating>0){
+        paddle(s,arm,fore,hand,fingers,tips,stroke+s*(.17+1.4*travel),travel,height,floating);
+        const thigh=m(.405+.164*sin(phase),.142+.231*sin(phase),travel);
+        const knee=m(-.768-.185*sin(phase-.54),-.283-.142*cos(phase-.66),travel);
+        leg.rotation.x=m(leg.rotation.x,thigh,floating);
+        leg.rotation.z=m(leg.rotation.z,s*(.086+(1-travel)*(.174+.079*cos(phase))),floating);
+        leg.rotation.y=s*floating*(1-travel)*(.16+.14*sin(phase+.58));
+        calf.rotation.x=m(calf.rotation.x,knee,floating);
+        foot.rotation.x=m(foot.rotation.x,m(.43,.18,travel)+.184*sin(phase-1.1),floating);
+        foot.rotation.y=m(foot.rotation.y,s*(1-travel)*.147*sin(phase),floating);
+      }
     }
     let point=rootBand.position.copy(anchor).multiply(head.scale).applyQuaternion(head.quaternion).add(head.position);
     rootBand.rotation.set(-.38,0,-.16);
     for(let j=0;j<N;j++){
       const knot=braid[j],phase=stroke*.79-.49*j;
-      const yaw=swim*(.39*sin(phase)-.183)+stand*(.066*gaze-.129)-.56*Math.exp(-.63*j);
-      const pitch=-.817*Math.exp(-.46*j)+swim*(-.104+.238*cos(phase))+.035*stand;
+      let yaw=swim*(.39*sin(phase)-.183)+stand*(.066*gaze-.129)-.56*Math.exp(-.63*j);
+      let pitch=-.817*Math.exp(-.46*j)+swim*(-.104+.238*cos(phase))+.035*stand;
+      if(floating>0&&!adult){
+        // The wet plait drops from the nape, clears the valve and then
+        // follows the surface, with a delayed ripple towards the ribbon.
+        const altitude=height+waterUp.dot(point);
+        const sweep=-.174-.736*Math.exp(-.595*j)+.218*sin(phase);
+        const a=waterUp.y*cos(sweep)-waterUp.x*sin(sweep),b=waterUp.z;
+        const drop=THREE.MathUtils.clamp((altitude-.006-.013*sin(phase))*6.4,-.23,.77);
+        const arc=Math.atan2(b,a)-Math.acos(Math.min(1,drop/Math.hypot(a,b)));
+        yaw=m(yaw,sweep,floating);
+        pitch=m(pitch,Math.min(-.16-.427*Math.exp(-j),arc),floating);
+      }
       knot.position.copy(point);
       if(adult)knot.rotation.set(-.178+swim*.198*cos(phase),.096*sin(phase),-.105+.163*swim*sin(phase),'ZXY');
       else knot.rotation.set(pitch,.15*sin(phase),yaw,'ZXY');

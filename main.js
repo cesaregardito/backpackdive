@@ -10,6 +10,7 @@ import {MathUtils,Vector3} from './three.module.js'
 import {locations,chart,zone} from './atlas.js'
 import {makeBay} from './bay.js'
 const {clamp}=MathUtils
+let player=''
 let mode='home',modal='',closed=null,bay,age=0,last=0,notice=0,score=0,underway=0,rescues=0,
     rescueAngle=0,warned=false,surfaced=false,saved=null,playing=false,first=0,silent=false,advice=0
 const savekey='lia-baia-v1'
@@ -41,8 +42,7 @@ function act(type,e){
  if(!getPlaying())return false
  if(type==='bag')inventory()
  if(type==='map')atlas()
- if(type==='guide')toggleGuide()
- if(type==='tap'){tapToSwim(bay,e);guideUI()}
+ if(type==='tap'){tapToSwim(bay,e)}
  return false
 }
 function remember(){
@@ -62,7 +62,7 @@ function lockBehind(active){
  for(const el of $('stage').children)if(el.id!=='dialog')el.inert=active
 }
 function panel(type,title,body,buttons,x=null){
- $('dialog').setAttribute('data-panel',type);lockBehind(true)
+ audio.pause(true);$('dialog').setAttribute('data-panel',type);lockBehind(true)
  input.release();modal=type;closed=x;show('dialog');show('close',!!x)
  document.querySelector('.card').classList.toggle('wide',type==='inventory'||type==='map')
  label('heading',title);$('copy').innerHTML=body;$('actions').replaceChildren()
@@ -76,37 +76,65 @@ function panel(type,title,body,buttons,x=null){
  $('actions').querySelector('button').focus({preventScroll:true});document.querySelector('.card').scrollTop=0
 }
 function resume(){
- lockBehind(false);modal='';closed=null;show('dialog',false);last=performance.now()
+ audio.pause(false);lockBehind(false);modal='';closed=null;show('dialog',false);last=performance.now()
  if(mode==='swim')$('ocean').focus({preventScroll:true})
+}
+// The name stays in this tab. The progress record contains only item IDs and counters.
+function fitKeyboard(){
+ const v=window.visualViewport
+ if(!v||modal!=='name')return
+ const box=$('dialog')
+ box.style.setProperty('--screenY',v.offsetTop+'px')
+ box.style.setProperty('--screenH',v.height+'px')
+ box.classList.toggle('compact',v.height<260)
+}
+function askName(next,cancel=resume){
+ function submit(){
+  const name=field.value.replace(/\s+/gu,' ').trim()
+  if(!name){field.focus();return}
+  player=name
+  if(bay){bay.dive.player=player;show('toast',false);notice=0}
+  next()
+ }
+ panel('name','Come ti chiami?',
+  '<input id="playerName" aria-labelledby="heading" placeholder="Il tuo nome" maxlength="22" type="text" enterkeyhint="go" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false">',
+  [[player?'Salva':saved?'Continua':'Inizia',submit,'sun']],cancel)
+ const field=$('playerName'),button=$('actions').querySelector('button')
+ field.value=player
+ field.oninput=()=>{button.disabled=!field.value.trim()}
+ field.onkeydown=e=>{
+  if(e.key==='Enter'&&!e.isComposing){e.preventDefault();e.stopPropagation();if(!button.disabled)button.click()}
+ }
+ fitKeyboard();field.oninput();field.focus();field.select()
 }
 function help(fromPause=false){
  const key=s=>'<kbd>'+s+'</kbd>'
- const map=touch()?[['Levetta a sinistra','Nuota e gira'],['Trascina sul mare','Guardati intorno'],['Tasti a destra','Sali e scendi'],['Tocca la bombola','Torna in superficie'],['Tocca un oggetto','Nuota fino a lì']]:
+ const map=touch()?[['Levetta a sinistra','Nuota e gira'],['Trascina sul mare','Guardati intorno'],['Tasti a destra','Sali e scendi'],['Tocca un oggetto','Nuota fino a lì']]:
   [[key('W')+key('S')+' o '+key('↑')+key('↓'),'Avanti e indietro'],[key('A')+key('D')+' o '+key('←')+key('→'),'Gira'],[key('Spazio')+' / '+key('C'),'Sali e scendi'],[key('Shift'),'Nuota veloce'],['Trascina il mouse','Guardati intorno'],['Clic su un oggetto','Nuota fino a lì'],[key('M')+' / '+key('Z'),'Mappa e zaino']]
- const txt='<p>Aiuta Lia a ritrovare i <strong>10 oggetti</strong> caduti dallo zaino. Per raccoglierli, basta avvicinarsi.</p><div class="controls">'+map.map(a=>'<div>'+a[0]+'</div><div>'+a[1]+'</div>').join('')+'</div><p>Lo zaino contiene gli indizi. Nella mappa puoi scegliere una grotta o un altro punto della baia. Con la bussola attiva, tocca il rombo per seguire la rotta.</p><p>Tocca la bombola per risalire e ricaricarla. Puoi nuotare a pelo d’acqua finché decidi di scendere. Se manca l’aria, la mamma riporta Lia alla barca.</p>'
+ const txt='<p>Ritrova i <strong>10 oggetti</strong> caduti dallo zaino. Per raccoglierli, basta avvicinarsi.</p><div class="controls">'+map.map(a=>'<div>'+a[0]+'</div><div>'+a[1]+'</div>').join('')+'</div><p>Lo zaino contiene gli indizi. Nella mappa puoi scegliere una grotta o un altro punto della baia. Un riflesso dorato segnala gli oggetti in vista. Tocca «Nuota qui» sulla mappa per raggiungere un luogo.</p><p>In superficie l’ossigeno si ricarica. Puoi nuotare a pelo d’acqua finché decidi di scendere. Se manca l’aria, la mamma ti riporta alla barca.</p>'
  panel('help','Come si gioca',txt,[[fromPause?'Riprendi':saved?'Continua':'Gioca',fromPause?resume:play,'sun']],fromPause?pause:resume)
 }
 function pause(){
  if(mode!=='swim')return
  panel('pause','Pausa','<p>Oggetti nello zaino &nbsp; <strong>'+score+' / 10</strong></p>',[
   ['Riprendi',resume,'sun'],['Come si gioca',()=>help(true)],['Zaino',inventory],['Mappa',atlas],['Rivedi la storia',()=>{remember();readProgress();play(true)},'textBtn'],
-  [silent?'Attiva suoni':'Disattiva suoni',()=>{toggleAudio();pause()},'textBtn'],['Menù',home,'textBtn'],['Ricomincia',askReset,'textBtn']],resume)
+  [audio.music?'Disattiva musica':'Attiva musica',()=>{audio.toggleMusic();if(silent&&audio.music)toggleAudio();pause()},'textBtn'],
+  [silent?'Attiva suoni':'Disattiva suoni',()=>{toggleAudio();pause()},'textBtn'],['Cambia nome',()=>askName(pause,pause),'textBtn'],['Menù',home,'textBtn'],['Ricomincia',askReset,'textBtn']],resume)
 }
 function askReset(){
- panel('reset','Nuova partita?','<p>Rivedrai la storia di Lia e ricomincerai la ricerca dei dieci oggetti.</p>',[
-  ['Ricomincia',()=>{clearSave();play()},'sun'],['Annulla',pause]],pause)
+ panel('reset','Nuova partita?','<p>Rivedrai la storia e ricomincerai la ricerca dei dieci oggetti.</p>',[
+  ['Ricomincia',()=>{askName(()=>{clearSave();play()},askReset)},'sun'],['Annulla',pause]],pause)
 }
 function inventory(){
- const d=bay.dive,items=bay.hunt.items
- let sel=d.guide?.i??d.nearest()?.i??0
- panel('inventory','Lo zaino di Lia','<div class="stash">'+items.map(i=>'<button data-idx="'+i.i+'" class="'+(i.found?'found':'')+'" aria-label="'+names[i.i]+(i.found?', trovato':'')+'"><img alt="" src="'+art(i.i)+'">'+names[i.i]+'</button>').join('')+'</div><p id="detail"></p>',[
-  ['Cerca',()=>{guide(items[sel]);resume()},'sun'],['Riprendi',resume]],resume)
+ const items=bay.hunt.items
+ let sel=Math.max(0,items.findIndex(i=>!i.found))
+ panel('inventory','Lo zaino di '+player,'<div class="stash">'+items.map(i=>'<button data-idx="'+i.i+'" class="'+(i.found?'found':'')+'" aria-label="'+names[i.i]+(i.found?', trovato':'')+'"><img alt="" src="'+art(i.i)+'">'+names[i.i]+'</button>').join('')+'</div><p id="detail"></p>',[
+  ['Riprendi',resume,'sun'],['Mappa',atlas]],resume)
  const buttons=[...document.querySelectorAll('.stash button')]
  function choose(i){
   sel=i;buttons.forEach((b,j)=>b.classList.toggle('sel',i===j))
   let found=items[i].found
   $('detail').innerHTML='<strong>'+names[i]+'</strong><br>'+(found?'È già nello zaino!':hints[i])
-  $('actions').firstChild.hidden=found
  }
  buttons.forEach((b,i)=>b.onclick=()=>{audio.click();choose(i)});choose(sel)
 }
@@ -114,12 +142,13 @@ function atlas(){
  const d=bay.dive
  let sel=Math.max(0,locations.findIndex(a=>a.name===d.guide?.name)),pick
  const opts=locations.map((l,i)=>'<option value="'+i+'">'+(i+1)+' · '+l.name+' &nbsp; '+Math.round(-l.y)+' m</option>').join('')
- const body='<canvas id="chart" aria-label="Carta dei fondali"></canvas><div id="legend"><span>Lia</span><span>Meta</span><span>Ingressi</span></div><select aria-label="Destinazione" id="place">'+opts+'</select>'
+ const body='<canvas id="chart" aria-label="Carta dei fondali"></canvas><div id="legend"><span id="mapName"></span><span>Meta</span><span>Ingressi</span></div><select aria-label="Destinazione" id="place">'+opts+'</select>'
  panel('map','Mappa della baia',body,[
-  ['Imposta rotta',()=>{
+  ['Nuota qui',()=>{
     const {name,x,y,z}=locations[sel]
-    guide({poi:true,name,obj:{position:new Vector3(x,y,z)}});resume()
+    d.track({poi:true,name,obj:{position:new Vector3(x,y,z)}},true);resume();message('In viaggio verso '+name+'. Muoviti per interrompere.',2.6)
   },'sun'],['Risali',()=>{toSurface();resume()}],['Riprendi',resume]],resume)
+ label('mapName',player)
  const c=$('chart'),p=$('place')
  function draw(i){sel=i;p.value=String(sel);pick=chart(c,d,sel)}
  c.onclick=e=>{const i=pick(e);if(i>=0&&i<locations.length)draw(i)}
@@ -129,44 +158,14 @@ function toSurface(){
  const d=bay.dive
  if(d.surface){message(touch()?'Sei in superficie. Tieni premuto ↓ per immergerti.':'Sei in superficie. Premi C per immergerti.',2.5);return}
  d.track({poi:true,escape:true,name:'Superficie',obj:{position:d.pos.clone()}},true)
- guideUI();message('Lia segue la via di risalita.',2.5)
+ message(player+' segue la via di risalita.',2.5)
 }
 function message(text,seconds=3,item=-1){
  $('toast').className=item>=0?'prize':''
- $('toast').innerHTML=(item>=0?'<img alt="" src="'+art(item)+'">':'')+text
+ const toast=$('toast')
+ toast.textContent=text
+ if(item>=0){const img=document.createElement('img');img.alt='';img.src=art(item);toast.prepend(img)}
  show('toast',!!text);notice=seconds
-}
-function guideUI(){
- const g=bay.dive.guide,name=g&&(g.name||names[g.i])
- $('guide').classList.toggle('active',!!g)
- $('guide').querySelector('span').textContent=g?name:'Bussola'
- $('guide').setAttribute('aria-label',g?'Disattiva bussola per '+name:'Attiva bussola')
- show('marker',!!g);show('aim',!g)
-}
-function guide(i){
- const d=bay.dive
- d.track(i);guideUI()
- if(i)message(touch()?'Tocca il rombo o spingi la levetta in avanti.':'Fai clic sul rombo o tieni premuta la freccia su.',3.5)
- else message('Bussola disattivata',1.5)
-}
-function toggleGuide(){guide(bay.dive.guide?null:bay.dive.nearest())}
-function mark(){
- const d=bay.dive,target=d.guide
- if(!target){show('marker',false);return}
- show('marker')
- const p=(d.waypoint||target.obj.position).clone(),dist=target.obj.position.distanceTo(d.pos)
- if(!d.waypoint&&!target.poi)p.y+=.74
- const cam=bay.camera
- let c=p.clone().applyMatrix4(cam.matrixWorldInverse)
- let a=p.project(cam),x=a.x,y=-a.y
- if(c.z>0){x=c.x>=0?3:-3;y=clamp(-c.y*.05,-.35,.35)}
- const m=$('marker'),W=innerWidth,H=innerHeight
- const limitX=Math.min(.88,1-84/W),limitY=clamp(1-2*(touch()?140:101)/H,.29,.78)
- let fac=Math.max(Math.abs(x)/limitX,Math.abs(y)/limitY,1)
- m.classList.toggle('side',fac>1)
- m.style.setProperty('--rot',(Math.atan2(y*H,x*W)+Math.PI/2)+'rad')
- m.style.left=(.5+.5*x/fac)*W+'px';m.style.top=(.5+.5*y/fac)*H+'px'
- label('meters',Math.max(1,Math.round(dist))+' m')
 }
 function hud(){
  const val=Math.ceil(bay.dive.air),pos=bay.dive.pos,loc=bay.dive.surface?'Superficie':zone(pos)
@@ -176,13 +175,14 @@ function hud(){
  label('score',score+'/10')
 }
 function scene(modeTo){
- show("alarm",false);mode=modeTo;age=0;notice=0;input.release();show('toast',false);show('caption',false)
+ show("alarm",false);mode=modeTo;audio.scene(mode);age=0;notice=0;input.release();show('toast',false);show('caption',false)
  show('home',mode==='home');show('skip',mode==='intro')
  show('hud',mode==='swim');show('status',mode==='swim');show('stop',mode==='swim')
  document.body.classList.toggle('dive',mode==='swim')
 }
 function home(){
  if(mode==='swim')remember()
+ player='';if(bay)bay.dive.player=''
  resume();scene('home');readProgress();audio.depth(false)
 }
 function flash(){
@@ -192,6 +192,7 @@ function flash(){
 async function play(replay=false){
  replay=(replay===true)
  if(playing)return
+ if(!player){askName(()=>play(replay));return}
  playing=true;resume();audio.init()
  if(!bay){
   $('explain').disabled=$('go').disabled=true;$('go').querySelector('span').textContent='Carico…'
@@ -203,7 +204,7 @@ async function play(replay=false){
    panel('error','Un momento…','<p>Il mare non si è caricato. Riapri il gioco per riprovare.</p>',[['Ricarica',()=>location.reload(),'sun']],resume);return
   }finally{$('explain').disabled=$('go').disabled=false}
  }
- labelGo();bay.start();rescues=saved?.rescues||0;underway=saved?.secs||0;score=saved?.found.length||0;
+ labelGo();bay.dive.player=player;bay.start();rescues=saved?.rescues||0;underway=saved?.secs||0;score=saved?.found.length||0;
  for(const i of bay.hunt.items)i.found=!!saved?.found.includes(i.i)
  last=performance.now();playing=false
  if(saved&&!replay)startDive()
@@ -212,7 +213,7 @@ async function play(replay=false){
 function startDive(){
  resume();scene('swim');bay.dive.reset();warned=surfaced=false
  bay.swim(.016,true);bay.render(.016)
- guideUI();hud();flash();first=0;advice=0
+ hud();flash();first=0;advice=0
  if(score===0)message(touch()?'Spingi la levetta in avanti o tocca il diario.':'Tieni premuta la freccia su o fai clic sul diario.',7)
  else message(score===1?'Un oggetto è già nello zaino. Rituffiamoci!':'Hai già recuperato '+score+' oggetti. Riparti dalla barca!',3)
  $('ocean').focus({preventScroll:true})
@@ -228,8 +229,9 @@ function onBoard(){
 function won(){
  scene('end');clearSave();flash();bay.deck(0);bay.render(.016)
  let pics=names.map((n,i)=>'<img alt="'+n+'" src="'+art(i)+'">').join('')
- panel('win','Tutto ritrovato!','<p>Dieci oggetti su dieci! Lia chiude bene lo zaino e torna a casa con la mamma.</p><div class="prizes">'+pics+'</div><p>Immersioni &nbsp; <strong>'+(rescues+1)+'</strong></p>',[
-  ['Gioca ancora',play,'sun'],['Menù',home]])
+ panel('win','Tutto ritrovato!','<p>Dieci oggetti su dieci! <span id="winner"></span> chiude bene lo zaino e torna a casa con la mamma.</p><div class="prizes">'+pics+'</div><p>Immersioni &nbsp; <strong>'+(rescues+1)+'</strong></p>',[
+  ['Gioca ancora',()=>askName(play,won),'sun'],['Menù',home]])
+ label('winner',player)
 }
 function playFrame(dt){
  const d=bay.dive,ctrl=input.read(dt)
@@ -238,18 +240,18 @@ function playFrame(dt){
    const found=d.step(dt/n,ctrl)
    ctrl.pan=ctrl.tilt=0
    if(found){
-    score++;audio.get();guideUI();bay.view.spark(found.obj.position);message(names[found.i]+' nello zaino!',2.25,found.i);first=age;advice=0;remember()
+    score++;audio.get();bay.view.spark(found.obj.position);message(names[found.i]+' nello zaino!',2.25,found.i);first=age;advice=0;remember()
     if(score===10){scene('finish');message('10 su 10! Ce l’hai fatta!',2.3,found.i);audio.splash();break}
    }
    if(d.air<=0){hud();rescue();return}
  }
- bay.swim(dt);hud();mark()
- if(d.arrived){if(!d.surface)message('Destinazione raggiunta · '+d.arrived,2.4);d.arrived=null;guideUI()}
+ bay.swim(dt);audio.motion(dt,d.stroke,d.surface);hud()
+ if(d.arrived){if(!d.surface)message('Destinazione raggiunta · '+d.arrived,2.4);d.arrived=null}
  if(d.started)underway+=dt
- if(mode==='swim'&&d.surface&&!surfaced){message(touch()?'Per scendere, tieni premuto ↓.':'Premi C per immergerti.',3.1);warned=false}
+ if(mode==='swim'&&d.surface&&!surfaced){warned=false;show('toast',false);notice=0}
  surfaced=d.surface
- if(mode==='swim'&&!d.surface&&!warned&&d.air<20){warned=true;audio.warning();message('Poco ossigeno! Tocca la bombola per risalire.',5)}
- else if(mode==='swim'&&!d.surface&&d.started&&!d.guide&&age-first>11&&!advice&&notice<=0){advice=1;message('La bussola indica l’oggetto più vicino.',4)}
+ if(mode==='swim'&&!d.surface&&!warned&&d.air<20){warned=true;audio.warning();message('Poco ossigeno! È ora di risalire.',5)}
+ else if(mode==='swim'&&!d.surface&&d.started&&!d.guide&&age-first>11&&!advice&&notice<=0){advice=1;message('Cerca un riflesso dorato tra le rocce o vicino ai pesci.',4)}
  else if(mode==='swim'&&score===1&&age-first>2.6&&age-first<2.8&&!d.guide&&notice<=0)message('Apri lo zaino per vedere cosa manca.',3.5)
 }
 function frame(now){
@@ -277,8 +279,7 @@ function toggleAudio(){
  $('audio').setAttribute('aria-label',silent?'Attiva suoni':'Disattiva suoni')
 }
 btn('air',toSurface);btn('atlas',atlas);btn('go',play);btn('explain',()=>help());btn('skip',startDive);btn('stop',pause);btn('bagBtn',inventory)
-btn('guide',toggleGuide);btn('close',()=>closed?.());btn('audio',toggleAudio)
-btn('marker',()=>{let d=bay.dive;if(d.guide)d.track(d.guide,true)})
+btn('close',()=>closed?.());btn('audio',toggleAudio)
 $('dialog').onclick=e=>{if(e.target===$('dialog'))closed?.()}
 show('full',!!document.fullscreenEnabled)
 btn('full',async()=>{
@@ -297,12 +298,14 @@ function viewport(){
  pendingResize=true
  requestAnimationFrame(()=>{
   pendingResize=false;bay.view.resize()
-  if(mode==='swim'){bay.swim(0,true);mark()}
+  if(mode==='swim'){bay.swim(0,true)}
   if(mode!=='home')bay.render(.01)
  })
 }
 addEventListener('resize',viewport)
 window.visualViewport?.addEventListener('resize',viewport)
+window.visualViewport?.addEventListener('resize',fitKeyboard)
+window.visualViewport?.addEventListener('scroll',fitKeyboard)
 addEventListener('pageshow',viewport)
 $('ocean').addEventListener('webglcontextlost',event=>{
  event.preventDefault()

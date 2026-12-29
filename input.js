@@ -1,3 +1,4 @@
+import {line} from './routes.js'
 import {Vector3,MathUtils} from './three.module.js'
 const $=s=>document.getElementById(s)
 export function makeInput(can,act){
@@ -25,7 +26,8 @@ export function makeInput(can,act){
    if(pointer&&e.pointerId!==pointer.id&&!pointer.mouseDevice)pointer.mayTap=false
  },{capture:true,passive:true})
  addEventListener('keydown',e=>{
-  if(e.ctrlKey||e.altKey||e.metaKey)return
+  if(e.ctrlKey||e.altKey||e.metaKey||e.isComposing)return
+  if(e.code!=='Escape'&&['INPUT','TEXTAREA','SELECT'].includes(e.target?.tagName))return
   let k=e.code
   if(k==='Escape'||k==='KeyP'){if(!e.repeat)act('pause');e.preventDefault();return}
   if(!can()){
@@ -34,10 +36,9 @@ export function makeInput(can,act){
    if(k==='Enter'&&document.activeElement?.tagName!=='BUTTON'&&act('enter'))e.preventDefault()
    return
   }
-  if(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyC','ShiftLeft','ShiftRight','KeyB','KeyZ','KeyE','KeyQ','KeyH','KeyM'].includes(k)){
+  if(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyC','ShiftLeft','ShiftRight','KeyZ','KeyE','KeyQ','KeyM'].includes(k)){
    e.preventDefault();held.add(k);pulse.add(k)
    if(e.repeat)return
-   if(k==='KeyB'||k==='KeyH')act('guide')
    if(k==='KeyZ')act('bag')
    if(k==='KeyM')act('map')
   }
@@ -176,7 +177,7 @@ export function tapToSwim(bay,e){
  if(d.surface){surfaceCourse(d,ray());return}
  let close=null,best=Math.max(50,h*.085)
  for(const i of bay.hunt.items){
-   if(i.found||i.obj.position.distanceTo(c.position)>25)continue
+   if(i.found||i.obj.position.distanceTo(c.position)>(i.hidden?21:30)||!line(c.position,i.obj.position,.06,.42))continue
    const pt=i.obj.position.clone().project(c)
    if(pt.z>1||pt.z<0)continue
    const ds=Math.hypot(px-(1+pt.x)*w/2,py-(1-pt.y)*h/2)
