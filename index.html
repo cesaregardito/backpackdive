@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="it" translate="no">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#051f2e"><meta name="google" content="notranslate">
+<title>Backpack Dive</title>
+<meta name="application-name" content="Backpack Dive">
+<meta name="apple-mobile-web-app-title" content="Backpack Dive">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="description" content="Aiuta Lia a ritrovare dieci oggetti tra i pesci e le grotte della baia. Un gioco subacqueo 3D per telefono e computer.">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="preload" href="cover.webp" as="image"><link rel="preload" href="title.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<img id="coast" hidden alt="" src="coast.webp"><img id="stone" hidden alt="" src="limestone.webp">
+<svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z" fill="currentColor"/><path d="M16 8c2.4 2.4 2.4 5.6 0 8m3-11c4 4 4 10 0 14"/></symbol>
+<symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z" fill="currentColor"/><path d="m16 10 5 5m0-5-5 5"/></symbol>
+<symbol id="expand" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></symbol>
+<symbol id="shrink" viewBox="0 0 24 24"><path d="M4 9h5V4m11 5h-5V4M9 20v-5H4m16 0h-5v5"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><rect x="5.5" y="4.3" width="4.6" height="15.4" rx="1.7" fill="currentColor" stroke="none"/><rect x="14" y="4.3" width="4.6" height="15.4" rx="1.7" fill="currentColor" stroke="none"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M5 3.8q0-1.6 1.5-.8L20 11.1q1.6.9 0 1.8L6.5 21q-1.5.8-1.5-.8z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="book" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.3 9a2.8 2.8 0 1 1 4.3 2.35C12.2 12.2 12 12 12 13.4m0 3.3v-.2"/></symbol>
+<symbol id="compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="m16.6 7.4-2.8 6.4-6.4 2.8 2.8-6.4zM10.2 10.2l3.6 3.6"/></symbol>
+<symbol id="bag" viewBox="0 0 24 24"><path d="M9 5V4c0-2 6-2 6 0v1M5 14H3v6h2m14 0h2v-6h-2M5 20V11a7 6.5 0 0114 0v9q0 2-2 2H7q-2 0-2-2zm3 1v-5q0-2 2-2h4q2 0 2 2v5M10 9h4"/></symbol>
+<symbol id="xmark" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+<symbol id="up" viewBox="0 0 24 24"><path d="m5 13 7-7 7 7M5 19l7-7 7 7"/></symbol>
+<symbol id="tank" viewBox="0 0 24 24"><path d="M9 2h6m-3 0v3M7 21V10a5 5 0 0110 0v11q0 1-1 1H8q-1 0-1-1zM7 13h10M7 18h10"/></symbol>
+<symbol id="map" viewBox="0 0 24 24"><path d="m2 6 7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15m6-12v15"/></symbol>
+<symbol id="dpt" viewBox="0 0 24 24"><path d="M3 5q2 2 4 0t4 0 4 0 5 0M12 9v12m-5-5 5 5 5-5"/></symbol>
+</defs></svg>
+<main id="stage">
+<canvas id="ocean" tabindex="0" aria-label="Esplora la baia con Lia"></canvas>
+<section id="home">
+<div class="art"></div>
+<div id="foam"></div>
+<div class="brand">
+<h1><span class="backpack">Backpack</span> <span class="sub">Dive</span></h1>
+<svg class="swells" viewBox="0 0 288 23" aria-hidden="true"><path d="M0 11H110M178 11H288M121 11c6 0 8-7 15-7s10 7 17 7 10-7 15-7m-47 15c6 0 8-7 15-7s10 7 17 7 10-7 15-7"/></svg>
+<button id="go" class="sun"><svg><use href="#play"/></svg><span>Gioca</span></button>
+<button id="explain" class="glass help"><svg><use href="#book"/></svg>Come si gioca</button>
+</div></section>
+<nav id="tools">
+<button id="audio" aria-label="Disattiva suoni" class="glass round"><svg><use href="#sound"/></svg></button>
+<button id="full" aria-label="Schermo intero" class="glass round"><svg><use href="#expand"/></svg></button>
+<button id="stop" aria-label="Pausa" class="glass round" hidden><svg><use href="#pause"/></svg></button>
+</nav>
+<div id="status" hidden>
+<button id="air" class="glass" aria-label="Ossigeno · Risali in superficie" title="Risali in superficie"><svg viewBox="0 0 24 24"><use href="#tank"/></svg><div><div class="line">Ossigeno <b id="pct">100%</b></div><div class="bar"><i id="gauge"></i></div></div></button>
+<div id="depth" class="glass" aria-label="Profondità"><svg><use href="#dpt"/></svg><span id="depthNum">3,6 m</span></div>
+<button id="bagBtn" class="glass" aria-label="Apri lo zaino"><svg viewBox="0 0 24 24"><use href="#bag"/></svg><span id="score">0/10</span></button>
+</div>
+<button id="skip" class="glass" hidden>Salta intro</button>
+<div id="hud" hidden>
+<div id="aim"></div><div id="location" hidden></div>
+<div id="navButtons"><button id="atlas" class="glass" aria-label="Mappa della baia"><svg><use href="#map"/></svg><span>Mappa</span></button></div><button id="marker" aria-label="Segui la rotta" hidden><i></i><span id="meters"></span></button>
+<button class="glass" id="guide"><svg><use href="#compass"/></svg><span>Bussola</span></button>
+<div id="pad"><div id="nub"></div></div>
+<div id="vertical"><button class="glass round" id="rise" aria-label="Sali"><svg><use href="#up"/></svg></button><button class="glass round" id="sink" aria-label="Scendi"><svg><use href="#up"/></svg></button></div>
+</div>
+<div id="caption" role="status" hidden></div>
+<div id="toast" role="status" hidden></div>
+<div id="dialog" hidden><article class="card" role="dialog" aria-modal="true" aria-labelledby="heading">
+<button class="glass round" id="close" aria-label="Chiudi"><svg><use href="#xmark"/></svg></button>
+<h2 id="heading"></h2>
+<div id="copy"></div>
+<footer id="actions"></footer>
+</article></div>
+<div id="whiteout"></div><div id="alarm" hidden></div>
+</main>
+<script type="module" src="main.js"></script>
+</body></html>
