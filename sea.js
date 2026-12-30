@@ -91,12 +91,12 @@ function bubbleTex(){
  g.beginPath();g.arc(32,32,23,-2.62,-1.62);g.lineWidth=5;g.strokeStyle='#ffffffed';g.lineCap='round';g.stroke()
  return b
 }
-export function makeView(canvas,scene,camera) {
+export function makeView(canvas,scene,camera,skyline) {
  const mobile=!!(globalThis.matchMedia?.('(pointer:coarse)').matches||globalThis.navigator?.maxTouchPoints>0)
  let gl=canvas.getContext('webgl2',{alpha:true,antialias:!mobile,powerPreference:mobile?'default':'high-performance'})
  const cpu=!gl,renderer=cpu?makeCPU(canvas):new T.WebGLRenderer({canvas,context:gl,alpha:true,antialias:!mobile});
+ skyline.init(cpu?undefined:renderer.capabilities.maxTextureSize)
  let clock=cpu?null:tide(scene,mobile)
- const coast=document.getElementById?.("coast")
  const sky=sheet(32),veil=sheet(32),waves=makeWave(),bubble=bubbleTex()
  let w,h,quality=cpu?.88:1,avg=.02,frames=0;
  const brush=sky.getContext('2d'),fx=veil.getContext('2d')
@@ -126,34 +126,7 @@ export function makeView(canvas,scene,camera) {
   let horizon=H*(.5-.5*camera.projectionMatrix.elements[5]*e[9]/Math.max(.15,e[5]))
   function grad(y0,y1,...arr){const a=g.createLinearGradient(0,y0,0,y1);arr.forEach((v,i)=>a.addColorStop(i/(arr.length-1),v));return a}
   if(!under){
-   const b=Math.max(0,horizon)
-   if(coast?.naturalWidth){
-    const sw=coast.naturalWidth,sh=coast.naturalHeight
-    const ratio=Math.max(W/sw,b/(sh*.41),(H-b)/(sh*.59))
-    const ox=(W-sw*ratio)*(.5+.18*e[8])
-    g.drawImage(coast,ox,b-sh*ratio*.41,sw*ratio,sh*ratio)
-    for(let i=0;i<80;i++){
-     let u=(cos(i*592)*.499+.5),v=.04+.98*((i*1.473)%1)
-     g.fillStyle='rgba(236,251,254,'+(.35*Math.pow(sin(2.2*t+i*1.15),6))+')'
-     g.fillRect(u*W,b+v*(H-b),.002*W+v*.011*W,1.1)
-    }
-    g.restore();return
-   }
-   g.fillStyle=grad(0,Math.max(1,b),'#39b7fc','#95e8ff','#fff8d9');g.fillRect(0,0,W,H)
-   for(let i=0;i<12;i++){
-    const x=(i/7*W+t*2)%(W*1.4)-.2*W, y=b*(.68+.21*sin(i*137)),r=.026*W*(1+.6*sin(i*389))
-    g.fillStyle='#ffffff83';g.beginPath();for(let j=-2;j<3;j++){g.moveTo(x+r*j,y);g.arc(x+r*j*.8,y,r*(1-.18*Math.abs(j)),0,PI*2)}g.fill()
-   }
-   for(let i=0;i<2;i++){
-    g.fillStyle=i?'#3eaabe':'#7dcfdb';g.beginPath();g.moveTo(0,b)
-    for(let j=0;j<=120;j++){
-     let x=j/120,y=b-H*Math.max(0,.02+.047*sin(x*11+i*3)+.016*cos(x*38)+.025*cos(x*16+i*2)+.002*sin(j*3))
-     g.lineTo(W*x,y)
-    }g.lineTo(W,b);g.fill()
-   }
-   g.fillStyle=grad(b,H,'#168ec6','#17bee3','#16e5de');g.fillRect(0,b,W,H)
-   g.globalAlpha=.72;let off=(9*t)%W
-   for(let x of [off-W,off])g.drawImage(waves,x,b,W,Math.max(1,H-b))
+   g.fillStyle='#8cc6df';g.fillRect(0,0,W,H)
   }else{
    const r=horizon-H*.13,deep=scene.userData.shade||0
    g.fillStyle=grad(r-H*.67,r+H*.78,'#97e7de','#2699ab','#116888','#0b456a','#072c50');g.fillRect(0,0,W,H)
@@ -255,6 +228,7 @@ export function makeView(canvas,scene,camera) {
  const below=sheet(2),waterFrame=below.getContext('2d')
  const composite=cpu?canvas.getContext('2d'):fx
  function paint(){
+    skyline.orient(camera,under)
     if(cpu)renderer.render(scene,camera,t,background,overlay)
     else{clock.value=t;background(brush,w,h);renderer.render(scene,camera);fx.clearRect(0,0,w,h);overlay(fx,w,h)}
  }

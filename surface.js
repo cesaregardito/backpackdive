@@ -1,4 +1,5 @@
 import * as T from './three.module.js';
+import {north,shoreRange,lightWidth,lightHeight,lightSlope} from './horizon.js';
 
 // Surface waves move in world space. A finer grid follows the swimmer, with
 // only twenty more rows beyond the swimmer to cover the horizon.
@@ -14,33 +15,6 @@ function texture(data,w,h,repeat=false){
   map.magFilter=T.LinearFilter;
   map.minFilter=T.LinearMipmapLinearFilter;map.generateMipmaps=true;
   map.needsUpdate=true;
-  return map;
-}
-
-// Sample a small, blurred band of the actual coast and sky. The fallback is
-// used by the standalone renderer if a canvas cannot sample the photograph.
-function coastLight(){
-  const w=96,h=24,data=new Uint8Array(4*w*h);
-  for(let i=0;i<w*h;i++){
-    const u=i%w/w,v=(i/w|0)/h,land=Math.max(0,abs(2*u-1)*.86+v-1);
-    data[4*i]=112+v*75-land*75;
-    data[4*i+1]=163+v*53-land*129;
-    data[4*i+2]=218+v*13-land*153;
-    data[4*i+3]=255;
-  }
-  const map=texture(data,w,h);
-  const source=globalThis.document?.getElementById?.('coast');
-  function sample(){
-    if(!source?.naturalWidth)return;
-    try{
-      const c=document.createElement('canvas');c.width=w;c.height=h;
-      const ctx=c.getContext('2d',{willReadFrequently:true});
-      ctx.drawImage(source,0,0,source.naturalWidth,source.naturalHeight*.403,0,0,w,h);
-      data.set(ctx.getImageData(0,0,w,h).data);map.needsUpdate=true;
-    }catch{ /* The procedural palette remains available offline. */ }
-  }
-  if(source?.complete)sample();
-  else source?.addEventListener?.('load',sample,{once:true});
   return map;
 }
 
@@ -113,8 +87,8 @@ function makeSpray(mesh,offset,coord){
         const pulse=sin(time);
         if(pulse<.14)continue;
         const dist=1.36+13.2*a*a,across=(b-.5)*(.41*dist+.57)+.12*sin(time*.45);
-        x=eye.x+sun.x*dist-uz*across;
-        z=eye.z+sun.z*dist+ux*across;
+        x=eye.x+sun.x*dist-sun.z*across;
+        z=eye.z+sun.z*dist+sun.x*across;
         size=pulse*pulse*(.005+.0041*dist)*(.61+c);
         lum=.58+.6*pulse;
         stretch=.16+.55*a;
@@ -150,7 +124,7 @@ function makeSpray(mesh,offset,coord){
   };
 }
 
-export function makeSurface(scene){
+export function makeSurface(scene,coast){
   const g=new T.BufferGeometry(),offset=new Float32Array(N);
   const coord=new Float32Array(N*N*3),rgb=new Float32Array(coord.length);
   const slope=new Float32Array(N*N*2),uv=new Float32Array(N*N*2),wake=new Float32Array(N*N),idx=[];
@@ -171,14 +145,14 @@ export function makeSurface(scene){
   const pos=dynamic('position',coord,3),color=dynamic('color',rgb,3),slopes=dynamic('seaSlope',slope,2);
   const texcoords=dynamic('uv',uv,2),froth=dynamic('froth',wake,1);
   g.setIndex(idx);g.computeBoundingSphere();g.boundingSphere.radius+=.2;
-  const fine=ripples(),coast=coastLight(),light=coast.image.data;
+  const fine=ripples(),light=coast.image.data;
   const mat=new T.MeshBasicMaterial({map:fine.shade,vertexColors:true,fog:false,depthWrite:true,toneMapped:false});
   mat.userData.sky=true;
-  const sun=new T.Vector3(),phase=new T.Vector2(),course=new T.Vector2();
+  // The sun stays west of the bay while the swimmer turns.
+  const sun=new T.Vector3(-.96,.29,.12).normalize(),phase=new T.Vector2();
   mat.onBeforeCompile=shader=>{
     shader.uniforms.uChop={value:fine.slope};
     shader.uniforms.uShore={value:coast};
-    shader.uniforms.uCourse={value:course};
     shader.uniforms.uDrift={value:phase};
     shader.uniforms.uGlint={value:sun};
     shader.vertexShader='attribute vec2 seaSlope; attribute float froth; varying vec3 vSwell; varying vec3 vSurface;\n'+shader.vertexShader.replace(
@@ -187,7 +161,7 @@ export function makeSurface(scene){
       vSwell=vec3(seaSlope,froth);
       vSurface=(modelMatrix*vec4(transformed,1.)).xyz;
     `);
-    shader.fragmentShader='varying vec3 vSwell; varying vec3 vSurface; uniform sampler2D uChop; uniform sampler2D uShore; uniform vec2 uDrift; uniform vec2 uCourse; uniform vec3 uGlint;\n'+shader.fragmentShader.replace('#include <map_fragment>', '').replace(
+    shader.fragmentShader='varying vec3 vSwell; varying vec3 vSurface; uniform sampler2D uChop; uniform sampler2D uShore; uniform vec2 uDrift; uniform vec3 uGlint;\n'+shader.fragmentShader.replace('#include <map_fragment>', '').replace(
       '#include <opaque_fragment>',`
       vec2 p=vSurface.xz;
       vec3 cap=texture2D(uChop,p*.132+uDrift).rgb-.5;
@@ -198,8 +172,14 @@ export function makeSurface(scene){
       vec3 viewRay=normalize(toView);
       vec3 surfN=normalize(vec3(vSwell.x-chop.x*.235,1.,vSwell.y-chop.y*.235));
       vec3 skyRay=reflect(-viewRay,surfN);
-      vec2 lookup=vec2(.5+dot(skyRay.xz,vec2(-uCourse.y,uCourse.x))*.68,1.-skyRay.y*1.31);
-      vec3 shore=texture2D(uShore,clamp(lookup,.003,.997)).rgb;
+      // Project the reflected ray onto the same cylindrical horizon as the sky.
+      float horizontal=max(length(skyRay.xz),.001);
+      vec2 axis=skyRay.xz/horizontal;
+      vec2 loc=vSurface.xz/${shoreRange.toFixed(1)};
+      float along=dot(loc,axis);
+      vec2 hit=loc+axis*(sqrt(max(.001,1.-dot(loc,loc)+along*along))-along);
+      vec2 lookup=vec2(${north}+atan(hit.x,-hit.y)*.159154943,1.-skyRay.y/(horizontal*${lightSlope}));
+      vec3 shore=texture2D(uShore,lookup).rgb;
       float surfCos=max(.0,dot(viewRay,surfN));
       float fresnel=1.-clamp(surfCos,.0,1.);
       float reflectionWeight=(.035+.42*fresnel*fresnel*fresnel)*smoothstep(-.05,.17,skyRay.y);
@@ -239,9 +219,6 @@ export function makeSurface(scene){
     mesh.position.set(mx,0,mz);
     const dx=center.x-eye.x,dz=center.z-eye.z,d=sqrt(dx*dx+dz*dz);
     const ux=d>.02?dx/d:0,uz=d>.02?dz/d:-1;
-    course.set(ux,uz);
-    const tilt=min(.49,.273*(globalThis.innerWidth||16)/(globalThis.innerHeight||9)),aim=sqrt(1-tilt*tilt);
-    sun.set(aim*ux+tilt*uz,.289,aim*uz-tilt*ux).normalize();
     phase.set(-.018*t,.036*t);
     const dt=t-previous,ddx=center.x-prevX,ddz=center.z-prevZ,travel=sqrt(ddx*ddx+ddz*ddz);
     if(dt>.43||dt<0||travel>3){
@@ -332,8 +309,12 @@ export function makeSurface(scene){
         const glint=(.132*sparkle*sparkle+.39*ramp(.9971,1,sunDot))*(1-distance);
         const shade=(1-shadow)*(1+.094*quality+y*3+quality*(sy-up)*.87);
         const edge=quality*ramp(.052,.37,sy-up),swash=edge*edge*edge;
-        const fx=95*rampUV(.5+.68*(sz*ux-sx*uz)),fy=23*rampUV(1-1.31*sy);
-        const li=((fy|0)*96+(fx|0))*4;
+        const flat=max(.001,sqrt(sx*sx+sz*sz));
+        const lx=x/shoreRange,lz=z/shoreRange,ax=sx/flat,az=sz/flat;
+        const along=lx*ax+lz*az,place=sqrt(max(.001,1-lx*lx-lz*lz+along*along))-along;
+        const dir=north+Math.atan2(lx+place*ax,-lz-place*az)/(PI*2);
+        const fx=(dir-Math.floor(dir))*lightWidth,fy=(lightHeight-1)*rampUV(1-sy/(flat*lightSlope));
+        const li=((fy|0)*lightWidth+(fx|0))*4;
         const graze=1-rampUV(incidence);
         const shine=(.023+.298*graze*graze*graze)*ramp(-.04,.18,sy)*(1-shadow);
         const water=1-shine,sky=shine/65025;

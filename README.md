@@ -2,6 +2,8 @@
 
 Dieci oggetti sono caduti dal tuo zaino. Esplora la baia, cerca fra le rocce e segui i pesci che ne hanno portati via alcuni. Se finisce l’ossigeno, la mamma viene a prenderti e ti riporta alla barca. Gli oggetti recuperati restano nello zaino.
 
+In superficie puoi orientarti con il faro, il borgo e i faraglioni. Sott’acqua, 13.237 pesci nuotano in 781 banchi. Cerca i cavallucci marini tra le alghe, osserva i granchi sulla sabbia e visita le grotte per incontrare i polpi.
+
 ## Gioca
 
 Scarica [Backpack-Dive.html](./Backpack-Dive.html) e aprilo nel browser per giocare offline. Per giocare su telefono dal web, il progetto si può servire con GitHub Pages dalla radice di `main`.

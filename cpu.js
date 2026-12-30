@@ -18,7 +18,7 @@ export function makeCPU(canvas){
   const nm=new THREE.Matrix3(),frustum=new THREE.Frustum(),ball=new THREE.Sphere();
   let F=new Float32Array(65536*8),C=new Uint8Array(65536),N=0;
   let near,far,fr,fg,fb,density;
-  let tex=null,tw=0,th=0;
+  let tex=null,tw=0,th=0,panorama=false;
   // At a few pixels across, many fish details collapse into the same sample.
   // Cache a small remapped index buffer for distant rigid coloured meshes.
   const coarse=new WeakMap();
@@ -111,14 +111,14 @@ export function makeCPU(canvas){
       let p=y*W+l,end=y*W+r;
       if(t){
         let iw=au+s*tu+shift*du,jw=av+s*tv+shift*dv;
-        const weight=fog[Math.min(4095,(density/(z+dz*(end-p)*.5))|0)]/255;
+        const weight=panorama?1/255:fog[Math.min(4095,(density/(z+dz*(end-p)*.5))|0)]/255;
         for(;p<end;p++,z+=dz,red+=dr,green+=dg,blue+=db,iw+=du,jw+=dv){
-          if(z<=depth[p])continue;
-          depth[p]=z;
+          if(panorama?depth[p]>0:z<=depth[p])continue;
+          if(!panorama)depth[p]=z;
           const d=1/z, x=iw*d, y=jw*d, i=x|0, j=y|0;
           const idx=(j*tw+i)*4;
           let rr=t[idx],gg=t[idx+1],bb=t[idx+2];
-          if(W*H>300000&&z>.114&&i<tw-1&&j<th-1){
+          if((panorama||(W*H>300000&&z>.114))&&i<tw-1&&j<th-1){
             const dx=x-i,dy=y-j,idx2=idx+tw*4;
             rr+=dx*(t[idx+4]-rr);gg+=dx*(t[idx+5]-gg);bb+=dx*(t[idx+6]-bb);
             rr+=dy*(t[idx2]+dx*(t[idx2+4]-t[idx2])-rr);
@@ -177,6 +177,7 @@ export function makeCPU(canvas){
     const r=(rgb?.r??1)*(ic?ic[ii]:1),g0=(rgb?.g??1)*(ic?ic[ii+1]:1),b=(rgb?.b??1)*(ic?ic[ii+2]:1);
     const a=pos.array,no=mat.isMeshBasicMaterial?null:g.attributes.normal?.array;
     const co=mat.vertexColors?g.attributes.color?.array:null;
+    panorama=!!mat.userData?.panorama;
     const uv=g.attributes.uv?.array,img=mat.map?.image;
     tex=img?.data&&uv&&img.data.length===img.width*img.height*4?img.data:null;
     if(tex){tw=img.width;th=img.height}

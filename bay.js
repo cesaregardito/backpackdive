@@ -1,6 +1,10 @@
 import * as T from './three.module.js'
 import {makeSwimmer} from './swimmer.js'
+import {makeHorizon} from './horizon.js'
 import {makeSurface} from './surface.js'
+import {makeCrabs} from './crabs.js'
+import {makeOctopuses} from './octopus.js'
+import {makeSeahorses} from './seahorses.js'
 import {buildReef,floorY,pushOut,caveDarkness} from './reef.js'
 import {makeFauna,makeItem,makeFish} from './treasures.js'
 import {makeBoat,makeBag} from './boat.js'
@@ -37,6 +41,7 @@ function* buildBay(canvas,sound){
  const water=new T.Group(),reef=yield* buildReef(water)
  yield 79
  const fauna=makeFauna(water)
+ const crabs=makeCrabs(water),seahorses=makeSeahorses(water),octopuses=makeOctopuses(water)
  yield 83
  const hunt=makeHunt(water),dive=makeDive(hunt)
  yield 88
@@ -75,9 +80,9 @@ function* buildBay(canvas,sound){
   const shade=new T.Mesh(new T.CircleGeometry(r,28),new T.MeshBasicMaterial({color:0x281914,transparent:true,opacity:.32,depthWrite:false}))
   shade.position.set(x,.554,z);shade.rotation.x=-PI/2;shade.scale.y=.74;boat.add(shade)
  }
- const surface=makeSurface(scene)
+ const skyline=makeHorizon(scene),surface=makeSurface(scene,skyline.reflection)
  yield 98
- const view=makeView(canvas,scene,camera)
+ const view=makeView(canvas,scene,camera,skyline)
  const left=lia.getObjectByName('Mano sinistra'),right=mom.getObjectByName('Mano destra')
  let t=0,lastAir=0,lastStage='',filmStart=false,isWet=false,phase='',carry=new V(),pickup=null
  let follow=new V(),focus=new V(),frontal=false
@@ -183,10 +188,10 @@ function* buildBay(canvas,sound){
   camTarget.y=clamp(camTarget.y,floorY(camTarget.x,camTarget.z)+.49,-.46)
   lookTarget.set(p.x+px*1.55-pz*shoulder*.78,p.y+.54-.35*high+sin(pitch)*1.55,p.z+pz*1.55+px*shoulder*.78)
   const side=Math.min(.76,camera.aspect*.64),zs=camera.aspect<.82?3.72:3.37
-  const h=clamp(1.26-s.pitch*.94,1.1,2.38)+.018*sin(t*2.7)
+  const h=clamp(1.10-s.pitch*.76,.94,2.07)+.018*sin(t*2.7)
   airTarget.set(p.x-px*zs-pz*side,h,p.z-pz*zs+px*side)
   camTarget.lerp(airTarget,q)
-  lookTarget.lerp(v.set(p.x+px*2.72-pz*side*.66,.14+s.pitch*.55,p.z+pz*2.72+px*side*.66),q)
+  lookTarget.lerp(v.set(p.x+px*2.72-pz*side*.66,.72+s.pitch*.63,p.z+pz*2.72+px*side*.66),q)
   follow.lerp(camTarget,jump?1:1-Math.exp(-dt*12.6))
   focus.lerp(lookTarget,jump?1:1-Math.exp(-dt*15.3))
   camera.position.copy(follow)
@@ -197,7 +202,7 @@ function* buildBay(canvas,sound){
      pushOut(camera.position,.26);break
     }
   }
-  const lens=lerp(camera.aspect<.82?69:60,camera.aspect<.82?67:56,q)
+  const lens=lerp(camera.aspect<.82?69:60,camera.aspect<.82?68:64,q)
   setLens(lens)
   camera.position.y=Math.max(camera.position.y,floorY(camera.position.x,camera.position.z)+.48)
   camera.lookAt(focus);camera.updateMatrixWorld()
@@ -357,7 +362,7 @@ function* buildBay(canvas,sound){
    torch.target.position.copy(camera.position).addScaledVector(v,15)
   }
   if(isWet){
-    reef.update(t,camera);fauna(t,camera)
+    reef.update(t,camera);fauna(t,camera);crabs(t,camera);seahorses(t,camera);octopuses(t,camera)
     if(b.y> -1.35&&Math.abs(b.x)<3.6&&Math.abs(b.z-boatZ)<2)boat.visible=false
   }
   const blendLine=scene.userData.waterline

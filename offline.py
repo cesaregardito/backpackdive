@@ -12,7 +12,7 @@ for a,m in [('cover.webp','image/webp'),('sans.ttf','font/ttf'),('bold.ttf','fon
 page=page.replace('<link rel="stylesheet" href="style.css">','<style>'+css+'</style>')
 for n in ['icon.svg']:
     page=page.replace('"'+n+'"','"'+uri(n,'image/svg+xml')+'"')
-for n in ['coast.webp','limestone.webp']:
+for n in ['coast.webp','isles.webp','limestone.webp']:
     page=page.replace('\"'+n+'\"','\"'+uri(n,'image/webp')+'\"')
 icons=[uri('item'+str(i)+'.png','image/png') for i in range(10)]
 src=(dst/'main.js').read_text().replace("const art=i=>'item'+i+'.png'","const icons="+json.dumps(icons)+"; const art=i=>icons[i]")
